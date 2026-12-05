@@ -39,3 +39,26 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 - **FR-26** ("Estou ganhando mais do que gasto?"): unchanged (entradas brutas × despesas; no fees, no reserve).
 - **Monthly files:** the upgrade rewrites `Mensal AAAA-MM.xlsx` of **every** month once, closed months included (their "Versão final" keeps its closing date), so every file shows the reserve and the new saldo. A migration queues them, like `0015_queue_monthly_spreadsheets`.
 - **Daily files** of past days are **not** rewritten; only files written after the upgrade have the reserve rows.
+
+## Round 3: Investment reserve (C2), default changes and where the rate is edited
+
+**Q7. A per-month rate?** ✅
+- **No per-month rate.** To use another rate from some date on, the owner changes the **default**; a single day can still be changed on its own.
+- This replaces the owner's "alterar para cada mês" (resolves the ⚠️ of Q3 and Q4). Say so in the spec's version history.
+
+**Q8. Which days follow a change of the default?** ✅ (analysis default accepted)
+- **Closing a day stamps the rate in force** (the day's own rate, or the default) on the day. A closed day never changes when the default changes; changing its rate needs FR-09 (reopen the day), like any other value of a closed day (RN-14).
+- **Open days** without their own rate follow the **current** default (this includes days with movement left open in earlier months).
+- **The upgrade stamps 3%** on every day already closed, so the months before the upgrade show 3% (Q3) and stay that way.
+- Technical consequence: `days` gains a nullable rate (percent × 10,000, like `card_fees.rate_ppm`): set on an open day only when the owner overrides the default, always set on a closed day. A reopened day keeps its stamped rate (as it keeps its opening cash, #10); the owner can change it or put it back to the default.
+
+**Q9. Where the rates are edited** ✅ (analysis default accepted)
+- **Day rate:** on **Fechamento**, in a "Reserva para investimentos" line of an open day (rate field + amount). Read-only on a closed day. It must not change the closing's keyboard flow (Troco → Contado → Enter, CS-4).
+- **Relatório do Dia:** shows the day's rate and reserve, read-only.
+- **Default rate:** in **Configurações**, next to the other settings (FR-33), audited like them (`entity: "setting"`).
+- **Daily .xlsx** ("Resumo do dia"): new rows with the rate and the reserve.
+
+**C2 closed.** Summary for the spec:
+- RN-16 (new): `reserva do dia = arredondar(max(líquido do dia, 0) × taxa do dia ÷ 100; 2)`, half-up; reserve of a period = Σ reserves of its days.
+- RN-10 (changed): `Saldo mensal = Entrada mensal (bruta) − Taxas do mês − Reserva para investimentos − Total geral de despesas`.
+- FR-19, FR-20, FR-23 (reserve lines), FR-24 (new saldo), FR-08 (rate on Fechamento), FR-33 (default rate) edited; a new FR for the reserve; §6.1 Dia gains the rate; §7.3 daily and monthly rows; migration stamps 3% on closed days and queues every monthly file.
