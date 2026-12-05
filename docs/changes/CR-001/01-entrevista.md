@@ -158,4 +158,4 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 | ❓ 2 | Other subcategories wanted on day one, and under which categories? | Q14 | Only "Limpeza" under "Despesas gerais (loja)". |
 | ❓ 3 | Confirm that a default rate plus a per-day override replaces his "alterar para cada mês". | Q4, Q7 | Default rate (3%) in Configurações + per-day override on Fechamento; no per-month rate. |
 
-**Interview complete.** Next: "update the spec" → spec 1.1 and the "Release 0.7 (CR-001)" backlog items.
+**Interview complete.** Result: [spec 1.1](../../spec.md) (§9.6, §12) and the [Release 0.7 (CR-001)](../../backlog.md#11-release-07-cr-001) backlog items #29–#34.
