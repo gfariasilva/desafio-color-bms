@@ -135,3 +135,27 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 **Extra (user): display after saving** ✅
 - Once saved, the value is **shown as money** on both screens (Vendas and Fechamento), e.g. **R$ 150,00**, not as raw input text; changing it goes back to the input (click, or Enter/F2 on the focused value).
 - The format is the system's pt-BR money format, `formatCents()` (**R$ 1.234,56**: dot for thousands, comma for decimals, NFR-05), not "R$ XX.YY" with a decimal point as written in the request.
+
+## Round 8: Release and upgrade
+
+**Q22. One release or several** ✅ (analysis default accepted)
+- **Build order**, one backlog item (and PR) per change: **C3** totals per payment method → **C1** opening cash → **C4** subcategories → **C5** supplier categories → **C2** investment reserve.
+- **One release, 0.7.0**, installed on the shop PC in **one upgrade visit** (one training session; the supplier lists are entered once).
+
+**Q23. When to upgrade** ✅ (analysis default accepted)
+- After the day is **closed**, on a weekday, **not** on the last or the first day of a month (month closing).
+- Before running the installer: Início shows the day's backup as written (no "Backup pendente").
+
+**Q24. Checking the new numbers with the owner** ✅ (analysis default accepted)
+- At the upgrade visit, on **one closed month** in Resumo mensal: old saldo − reserva = new saldo; each day's reserve = 3% of its líquido (R$ 0,00 on a negative day).
+- Recorded in a short CR-001 upgrade checklist under `docs/pilot/` (with the master data of Q14 and the training on the new flows).
+
+## Open questions for the owner (CR-001)
+
+| # | Question | Asked in | Assumption until the answer |
+|---|---|---|---|
+| ❓ 1 | Which supplier categories (e.g. Toners, Papelaria), and the category of Casa Forte, Nova Supri, Canal Verde, Jandaia, Kalunga, Suzano and Outros fornecedores? | Q14 | None seeded; entered with the owner at the upgrade visit. Suppliers without one: "Sem categoria". |
+| ❓ 2 | Other subcategories wanted on day one, and under which categories? | Q14 | Only "Limpeza" under "Despesas gerais (loja)". |
+| ❓ 3 | Confirm that a default rate plus a per-day override replaces his "alterar para cada mês". | Q4, Q7 | Default rate (3%) in Configurações + per-day override on Fechamento; no per-month rate. |
+
+**Interview complete.** Next: "update the spec" → spec 1.1 and the "Release 0.7 (CR-001)" backlog items.
