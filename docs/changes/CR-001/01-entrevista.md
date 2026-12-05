@@ -20,3 +20,22 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 - ✅ **Months before the upgrade also show the reserve**, at the default 3%. Their Saldo mensal therefore changes after the upgrade (follows from Q1).
 - ⚠️ **The rate is changed per day**, individually. This conflicts with the owner's document, which says per month: "sendo possível alterar para cada mês (o padrão deve ser sempre 3%)". Follow-up in round 2: who decided it, and how a per-day rate relates to the month.
 - Consequence of a per-day rate (if confirmed): the month's reserve is the **sum of the daily reserves** (each day's líquido × that day's rate, rounded per day), not the rate × the month's líquido. This also settles the rounding question of the analysis (§3.4 item 7): the day, Mês – Entradas and Resumo mensal agree to the cent.
+
+## Round 2: Investment reserve (C2), per-day rate and the effects of the new saldo
+
+**Q4. Per day or per month?** ✅ / ⚠️
+- The earlier "per day" answer came from a misreading of the owner's document; the requirement is restated as:
+  - every day uses a **default rate of 3%**;
+  - **each day can override** it;
+  - the **default itself is editable** (no longer a fixed 3% in code).
+- The month's reserve = **Σ the daily reserves** (each day's líquido × that day's rate, rounded half-up per day), so Relatório do Dia, Mês – Entradas and Resumo mensal agree to the cent (closes analysis §3.4 item 7).
+- ⚠️ Still to confirm (round 3): the owner wrote "alterar para cada mês". This model has no per-month rate; whether one is still needed, and which days follow a change of the default.
+
+**Q5. A day with a negative líquido** ✅
+- Its reserve is **R$ 0,00** (never negative). Consequence, to state in RN-16: the month's reserve can be slightly more than the rate × the month's líquido when some days are negative.
+
+**Q6. What follows the new saldo** ✅ (analysis default accepted)
+- **FR-24** ("Como está este mês comparado ao anterior?"): the Saldo uses the new RN-10 (with the reserve), for both periods and the reference month.
+- **FR-26** ("Estou ganhando mais do que gasto?"): unchanged (entradas brutas × despesas; no fees, no reserve).
+- **Monthly files:** the upgrade rewrites `Mensal AAAA-MM.xlsx` of **every** month once, closed months included (their "Versão final" keeps its closing date), so every file shows the reserve and the new saldo. A migration queues them, like `0015_queue_monthly_spreadsheets`.
+- **Daily files** of past days are **not** rewritten; only files written after the upgrade have the reserve rows.
