@@ -19,6 +19,8 @@ export interface OpeningCashDraft {
   cents: number | null | undefined;
   /** A save is running: the closing must wait for it (FR-08). */
   saving: boolean;
+  /** The last save (or its check) failed: the value on screen is not the saved one. */
+  failed: boolean;
 }
 
 interface OpeningCashFieldProps {
@@ -84,11 +86,16 @@ export function OpeningCashField({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The value this field just saved, shown until the page's `value` catches up with it (the
+  // page updates a moment later), so the old value never flashes or reaches the closing.
+  const [committed, setCommitted] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const shown = useRef<HTMLButtonElement>(null);
   // Read inside callbacks and effects that must see the latest value without re-running.
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
   const savingRef = useRef(false);
   const onDraftChangeRef = useRef(onDraftChange);
   onDraftChangeRef.current = onDraftChange;
@@ -105,24 +112,30 @@ export function OpeningCashField({
     }
   });
 
-  const saved = value.openingCashCents;
+  const saved = committed ?? value.openingCashCents;
   const readOnly = value.readOnly !== null;
   const showInput = !readOnly && (editing || saved === null);
 
-  // A value saved elsewhere (the other screen, a closing, a reopening) replaces what is on
-  // screen, unless the owner is typing.
+  // The page now holds a newer value (this save or one made elsewhere): show it.
   useEffect(() => {
-    if (dirtyRef.current) return;
+    setCommitted(null);
+  }, [value.openingCashCents]);
+
+  // A value saved elsewhere (the other screen, a closing, a reopening) replaces what is on
+  // screen, unless the owner is editing it.
+  useEffect(() => {
+    if (dirtyRef.current || editingRef.current) return;
     setText(initialText(value));
-    setEditing(false);
+    setError(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the values change
   }, [value.openingCashCents, value.suggestedOpeningCashCents]);
 
   // The form beside it (Fechamento) computes RN-07 with the value on screen.
   const draftCents = showInput ? readMoney(text) : (saved ?? undefined);
+  const failed = error !== null;
   useEffect(() => {
-    onDraftChangeRef.current?.({ cents: draftCents, saving });
-  }, [draftCents, saving]);
+    onDraftChangeRef.current?.({ cents: draftCents, saving, failed });
+  }, [draftCents, saving, failed]);
 
   useEffect(() => {
     if (autoFocus) (input.current ?? shown.current)?.focus();
@@ -163,12 +176,17 @@ export function OpeningCashField({
         await onSave(cents);
       } catch (failure) {
         setError(failure instanceof Error ? failure.message : "Erro inesperado. Tente de novo.");
+        // Still focused (the input is only read-only while saving): fix it and try again.
         return;
       } finally {
         savingRef.current = false;
         setSaving(false);
       }
+      setCommitted(cents);
     }
+    // Updated at once, so the blur caused by onSaved below does not save a second time.
+    dirtyRef.current = false;
+    editingRef.current = false;
     setDirty(false);
     setEditing(false);
     if (afterEnter) onSaved?.();
@@ -226,9 +244,12 @@ export function OpeningCashField({
       aria-invalid={error ? true : undefined}
       className="w-36 text-right tabular-nums"
       value={text}
-      disabled={saving}
+      // Read-only, not disabled, while saving: a disabled field would lose the focus.
+      readOnly={saving}
+      aria-busy={saving || undefined}
       onFocus={(event) => event.target.select()}
       onChange={(event) => {
+        if (savingRef.current) return;
         setText(event.target.value);
         setDirty(true);
         setError(null);
@@ -237,6 +258,8 @@ export function OpeningCashField({
       onBlur={() => {
         // Leaving the field saves a typed value; the untouched suggestion is not saved (FR-35).
         if (dirtyRef.current) void commit(false);
+        // Leaving an edit of a saved value without typing shows the saved value again.
+        else if (editingRef.current && !savingRef.current) setEditing(false);
       }}
     />
   ) : (

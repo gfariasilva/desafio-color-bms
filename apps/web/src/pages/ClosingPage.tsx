@@ -7,6 +7,7 @@ import {
   monthOf,
   type CloseDayInput,
   type DayCashClosingResponse,
+  type DayOpeningCash,
   type ReopenDayInput,
 } from "@color-bms/core";
 import { CashClosingForm } from "@/components/cash-closing/CashClosingForm";
@@ -87,7 +88,15 @@ export function ClosingPage() {
    * so RN-07 uses it at once; Vendas reads it from its own query, refreshed here.
    */
   async function saveOpeningCash(saveDate: string, cents: number) {
-    const saved = await api.cashClosing.saveOpeningCash(saveDate, cents);
+    let saved: DayOpeningCash;
+    try {
+      saved = await api.cashClosing.saveOpeningCash(saveDate, cents);
+    } catch (failure) {
+      // Refused (e.g. the day was closed elsewhere): show the day as it is now.
+      void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.cashClosingDay, saveDate] });
+      void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.openingCashDay, saveDate] });
+      throw failure;
+    }
     queryClient.setQueryData<DayCashClosingResponse>(
       [...QUERY_KEYS.cashClosingDay, saveDate],
       (current) => (current ? { ...current, openingCash: saved } : current),

@@ -111,6 +111,8 @@ const deletes: string[] = [];
 /** FR-35: the saved opening cash per date (absent: nothing saved). */
 let openingCashSaved: Record<string, number>;
 let openingCashReadOnly: string | null;
+/** FR-35: when set, PUT …/opening-cash answers 409 and the day turns closed. */
+let openingCashRefuse = false;
 const openingCashPuts: { url: string; body: unknown }[] = [];
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -132,6 +134,7 @@ beforeEach(() => {
   refundPosts.length = 0;
   openingCashSaved = {};
   openingCashReadOnly = null;
+  openingCashRefuse = false;
   openingCashPuts.length = 0;
   refundResponse = () =>
     json(
@@ -162,6 +165,11 @@ beforeEach(() => {
       if (init?.method === "PUT") {
         const body = JSON.parse(String(init.body)) as { openingCashCents: number };
         openingCashPuts.push({ url, body });
+        if (openingCashRefuse) {
+          openingCashReadOnly =
+            "Dia 18/11/2026 fechado: o saldo inicial do caixa não pode ser alterado.";
+          return json({ error: "Dia 18/11/2026 fechado.", code: "day_closed" }, 409);
+        }
         openingCashSaved[date] = body.openingCashCents;
       }
       return json(openingCashOf(date));
@@ -846,5 +854,14 @@ describe("Vendas: saldo inicial do caixa (FR-35)", () => {
     expect(await screen.findByLabelText(LABEL)).toHaveValue(formatCents(12500));
     expect(screen.getByLabelText(LABEL)).toHaveAttribute("readonly");
     expect(screen.queryByRole("button", { name: LABEL })).not.toBeInTheDocument();
+  });
+
+  it("FR-35: a refused save (day closed elsewhere) refreshes the field, which turns read-only", async () => {
+    openingCashRefuse = true;
+    await openPage();
+    const field = await screen.findByLabelText(LABEL);
+    fireEvent.change(field, { target: { value: "200" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() => expect(screen.getByLabelText(LABEL)).toHaveAttribute("readonly"));
   });
 });

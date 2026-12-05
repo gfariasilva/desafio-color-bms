@@ -23,6 +23,7 @@ import {
   type CardFee,
   type CardMachine,
   type CreateSaleInput,
+  type DayOpeningCash,
   type ParsedCreateRefundInput,
   type PaymentMethod,
   type Sale,
@@ -176,7 +177,14 @@ export function SalesPage() {
   });
 
   async function saveOpeningCash(date: string, cents: number) {
-    const saved = await api.cashClosing.saveOpeningCash(date, cents);
+    let saved: DayOpeningCash;
+    try {
+      saved = await api.cashClosing.saveOpeningCash(date, cents);
+    } catch (failure) {
+      // Refused (e.g. the day was closed elsewhere): show the day as it is now (read-only).
+      void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.openingCashDay, date] });
+      throw failure;
+    }
     queryClient.setQueryData([...QUERY_KEYS.openingCashDay, date], saved);
     // Fechamento shows the same value (RN-07 uses it there).
     void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.cashClosingDay, date] });

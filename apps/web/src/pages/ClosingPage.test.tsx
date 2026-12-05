@@ -118,6 +118,8 @@ const puts: { url: string; body: unknown }[] = [];
 let reopenError: { status: number; body: unknown } | null = null;
 /** FR-35: when set, PUT …/opening-cash waits for this promise before answering. */
 let putGate: Promise<void> | null = null;
+/** FR-35: when set, PUT …/opening-cash answers with this error instead of saving. */
+let putError: { status: number; body: unknown } | null = null;
 const fetchMock = vi.fn<typeof fetch>();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -126,6 +128,7 @@ beforeEach(() => {
   puts.length = 0;
   reopenError = null;
   putGate = null;
+  putError = null;
   day = openDay();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (input, init) => {
@@ -148,6 +151,7 @@ beforeEach(() => {
       const body = JSON.parse(String(init.body)) as { openingCashCents: number };
       puts.push({ url, body });
       if (putGate) await putGate;
+      if (putError) return json(putError.body, putError.status);
       day = { ...day, openingCash: { ...day.openingCash, ...body } };
       return json(day.openingCash);
     }
@@ -596,5 +600,65 @@ describe("FR-35: the saved opening cash on Fechamento", () => {
     expect(await screen.findByTestId("opening-cash")).toHaveTextContent(money(12500));
     expect(screen.getByText("Saldo inicial do caixa")).toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: "Saldo inicial do caixa (R$)" })).toBeNull();
+  });
+
+  it("FR-08: changing a saved value and closing while it saves sends the new value, not the old one", async () => {
+    day = openDay({ openingCash: openingCash({ openingCashCents: 10000 }) });
+    let release = () => {};
+    putGate = new Promise((resolve) => (release = resolve));
+    await openPage();
+    fireEvent.keyDown(opening(), { key: "F2" });
+    fireEvent.change(opening(), { target: { value: "150" } });
+    fireEvent.blur(opening());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    // 150,00 + 40,00 − 45,00 − 30,00 = 115,00.
+    fireEvent.change(counted(), { target: { value: "115" } });
+    submit();
+
+    release();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.body).toMatchObject({ openingCashCents: 15000, expectedCashCents: 11500 });
+  });
+
+  it("FR-08: when the opening cash save fails, the queued closing is not sent", async () => {
+    let release = () => {};
+    putGate = new Promise((resolve) => (release = resolve));
+    putError = { status: 500, body: { error: "Erro no servidor." } };
+    await openPage();
+    fireEvent.change(opening(), { target: { value: "200" } });
+    fireEvent.blur(opening());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    fireEvent.change(counted(), { target: { value: "165" } });
+    submit();
+
+    release();
+    expect(await screen.findByText("Erro no servidor.")).toBeInTheDocument();
+    // Give a queued submit the chance to run: it must not.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(posts).toEqual([]);
+  });
+
+  it("FR-08: an opening-cash message goes away once the opening cash is fixed", async () => {
+    day = openDay({
+      openingCash: openingCash({ suggestedOpeningCashCents: null, suggestedFrom: null }),
+    });
+    await openPage();
+    fireEvent.change(counted(), { target: { value: "90" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Informe o saldo inicial do caixa.");
+    fireEvent.change(opening(), { target: { value: "125" } });
+    fireEvent.keyDown(opening(), { key: "Enter" });
+    await waitFor(() => expect(puts).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("FR-35: a refused save refreshes the day, so a day closed elsewhere turns read-only", async () => {
+    putError = { status: 409, body: { error: "Dia fechado.", code: "day_closed" } };
+    await openPage();
+    // Meanwhile the day was closed in another tab.
+    day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
+    fireEvent.change(opening(), { target: { value: "200" } });
+    fireEvent.keyDown(opening(), { key: "Enter" });
+    expect(await screen.findByText("Dia fechado")).toBeInTheDocument();
   });
 });

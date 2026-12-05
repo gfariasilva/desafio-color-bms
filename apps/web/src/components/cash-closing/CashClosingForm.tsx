@@ -49,29 +49,40 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
     cents:
       day.openingCash.openingCashCents ?? day.openingCash.suggestedOpeningCashCents ?? undefined,
     saving: false,
+    failed: false,
   }));
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The error was found here, before any request (not a refusal from the server), so fixing
+  // the values clears it.
+  const localError = useRef(false);
   const [pending, setPending] = useState(false);
   const countedField = useRef<HTMLInputElement>(null);
   const noteField = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   // FR-08: Enter while the opening cash is still being saved closes once the save is done, on
-  // the saved value (never on one the server does not hold yet).
+  // the saved value (never on one the server does not hold yet). A failed save cancels it:
+  // the field shows why, and the owner fixes it and closes again.
   const [submitAfterSave, setSubmitAfterSave] = useState(false);
   useEffect(() => {
     if (!submitAfterSave || opening.saving) return;
     setSubmitAfterSave(false);
-    form.current?.requestSubmit();
-  }, [submitAfterSave, opening.saving]);
+    if (!opening.failed) form.current?.requestSubmit();
+  }, [submitAfterSave, opening.saving, opening.failed]);
 
   // The day's records or its opening cash changed (a refetch, a save): a difference confirmed
   // on the old terms is not confirmed any more (FR-08).
   useEffect(() => {
     setConfirming(false);
   }, [day.cashSalesCents, day.tillExpensesCents, day.withdrawalsCents, opening.cents]);
+
+  // A message about the values typed (e.g. "Informe o saldo inicial do caixa.") goes once
+  // the opening cash changes; a refusal from the server stays until the next try.
+  useEffect(() => {
+    if (localError.current) setError(null);
+  }, [opening.cents]);
 
   // RN-07, live: "—" until the values can be read.
   const openingCents = opening.cents;
@@ -97,6 +108,11 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
     setError(null);
   }
 
+  function failHere(message: string) {
+    localError.current = true;
+    setError(message);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     // FR-08: never close on an opening cash that is still being saved.
@@ -106,7 +122,7 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
       return;
     }
     if (openingCents === null || countedCents === null) {
-      setError("Valor inválido. Digite, por exemplo, 150,00.");
+      failHere("Valor inválido. Digite, por exemplo, 150,00.");
       return;
     }
     // The same schema as the server, so its pt-BR messages show before any request.
@@ -118,7 +134,7 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
       ...(expected === null ? {} : { expectedCashCents: expected }),
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dados inválidos.");
+      failHere(parsed.error.issues[0]?.message ?? "Dados inválidos.");
       return;
     }
     setError(null);
@@ -131,6 +147,7 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
     setPending(true);
     onClose(parsed.data).catch((failure: unknown) => {
       // The server may still refuse (e.g. the day was closed elsewhere): say why.
+      localError.current = false;
       setPending(false);
       setConfirming(false);
       setError(failure instanceof Error ? failure.message : "Erro inesperado. Tente de novo.");
