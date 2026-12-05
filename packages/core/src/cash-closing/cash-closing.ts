@@ -3,6 +3,7 @@ import { INVALID_BODY } from "../catalog/categories";
 import { formatCents } from "../format/currency";
 import { MAX_SALE_CENTS } from "../format/money-input";
 import { civilDateSchema } from "../payments/card-fees";
+import { dayPaymentTotalsSchema } from "./day-payment-totals";
 
 /**
  * FR-08: the cash closing ("fechamento de caixa") of a day: the owner counts the cash in the
@@ -110,6 +111,11 @@ export const dayCashClosingResponseSchema = z.object({
   cashSalesCents: z.number().int(),
   tillExpensesCents: z.number().int(),
   withdrawalsCents: z.number().int(),
+  /**
+   * FR-37: the day's totals per payment method and card machine, computed from the day's
+   * sales (never stored, spec §6.3), on open and closed days alike.
+   */
+  paymentTotals: dayPaymentTotalsSchema,
   /** The stored closing when the day is closed. */
   closing: cashClosingSchema.nullable(),
 });

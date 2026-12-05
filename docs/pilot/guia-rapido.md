@@ -56,8 +56,9 @@ Dinheiro **retirado** da gaveta que **não é despesa** (ex.: levar para o banco
 
 1. Conte o dinheiro da gaveta.
 2. **Troco inicial**: já vem preenchido com o dinheiro contado no último fechamento; confira. (No **primeiro dia** de uso, digite à mão.)
-3. Digite o **Dinheiro contado** → **Enter**.
-4. Se aparecer **diferença**: confira a contagem. Se estiver certa, escreva uma **observação** (ex.: "troco dado a mais") e tecle **Enter** de novo ("Fechar mesmo assim").
+3. Ao lado, em **Total do dia por forma de pagamento**, confira cada forma (e cada maquininha) com o aplicativo da PagSeguro, do Mercado Pago ou do banco. Se uma não bater, clique em **Ver relatório do dia** para achar a venda errada e em **Corrigir vendas** para corrigi-la (abre Vendas no mesmo dia). Um estorno conta no dia em que foi registrado, então pode não aparecer no mesmo dia no aplicativo da maquininha.
+4. Digite o **Dinheiro contado** → **Enter**.
+5. Se aparecer **diferença**: confira a contagem. Se estiver certa, escreva uma **observação** (ex.: "troco dado a mais") e tecle **Enter** de novo ("Fechar mesmo assim").
 
 Depois de fechado, o dia não aceita mudanças. O sistema faz sozinho o **backup no OneDrive** e grava a planilha do dia em `<pasta do OneDrive>\AAAA\MM - Mês\Diária AAAA-MM-DD.xlsx` (ex.: `2026\11 - Novembro\Diária 2026-11-18.xlsx`). Se reabrir e fechar o dia de novo, a planilha é substituída pela versão corrigida. Na mesma pasta fica a **planilha do mês**, `Mensal AAAA-MM.xlsx` (ex.: `Mensal 2026-11.xlsx`), atualizada a cada dia fechado. As planilhas são só para consulta: o que for mudado nelas não volta para o sistema.
 

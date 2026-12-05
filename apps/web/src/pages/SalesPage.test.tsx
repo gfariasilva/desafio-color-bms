@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -11,9 +11,12 @@ import {
   type SaleCategory,
 } from "@color-bms/core";
 import { AppRoutes, ROUTER_FUTURE } from "@/App";
+import { QUERY_KEYS } from "@/lib/api";
 
-function renderAt(path: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderAt(
+  path: string,
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[path]} future={ROUTER_FUTURE}>
@@ -715,5 +718,45 @@ describe("Estornos (FR-04)", () => {
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: TODAY } });
     await screen.findByText("Vendas de 18/11/2026");
     expect(screen.queryByRole("form", { name: "Estornar venda" })).not.toBeInTheDocument();
+  });
+});
+
+describe("Vendas: open on a linked date (FR-37)", () => {
+  it('FR-37: "Corrigir vendas" opens Vendas on the date in the link (?data=)', async () => {
+    renderAt("/vendas?data=2026-11-16");
+    await screen.findByRole("radio", { name: /Toner/ });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith("/api/days/2026-11-16/sales", expect.anything()),
+    );
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-11-16");
+    expect(value()).toHaveFocus();
+  });
+
+  it("RN-15: a linked date stays when the server's today changes", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt(`/vendas?data=${TODAY}`, queryClient);
+    await screen.findByRole("radio", { name: /Toner/ });
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue(TODAY));
+
+    // The page was left open overnight: the minute check brings the new today.
+    act(() => queryClient.setQueryData(QUERY_KEYS.today, "2026-11-19"));
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveAttribute("max", "2026-11-19"));
+    expect(screen.getByLabelText("Data")).toHaveValue(TODAY);
+  });
+
+  it("RN-15: without a link, the date still follows the server's today", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt("/vendas", queryClient);
+    await screen.findByRole("radio", { name: /Toner/ });
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue(TODAY));
+
+    act(() => queryClient.setQueryData(QUERY_KEYS.today, "2026-11-19"));
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue("2026-11-19"));
+  });
+
+  it("FR-37: an invalid date in the link is ignored (today is used)", async () => {
+    renderAt("/vendas?data=16/11/2026");
+    await screen.findByRole("radio", { name: /Toner/ });
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue(TODAY));
   });
 });

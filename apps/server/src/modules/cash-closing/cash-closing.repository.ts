@@ -1,5 +1,7 @@
 import { and, desc, eq, isNotNull, lt, sql } from "drizzle-orm";
 import {
+  buildDayMatrix,
+  buildDayPaymentTotals,
   CASH_CHANGED_CODE,
   cashDifferenceCents,
   cashPaidFromTillCents,
@@ -25,7 +27,10 @@ import type { AppDatabase, AppTransaction } from "../../db/client";
 import { cashWithdrawals, days, expenses, paymentMethods, sales } from "../../db/schema";
 import { BusinessError } from "../../http/route-helpers";
 import { recordAudit } from "../audit/audit.repository";
+import { listCategories } from "../categories/categories.repository";
+import { listPaymentItems } from "../payments/payment-lists.repository";
 import { periodStatus } from "../periods/period-status";
+import { listSales } from "../sales/sales.repository";
 
 /**
  * FR-08 / FR-09: the cash closing of a day ("fechamento de caixa"): the RN-07 terms read from
@@ -146,6 +151,22 @@ function openingCashSuggestion(db: Db, date: CivilDate) {
   return lastCountBefore(db, date);
 }
 
+/**
+ * FR-37: the day's totals per payment method and card machine, from the same rows and the
+ * same matrix as the day report (FR-19), so both screens always agree. Display only.
+ */
+function dayPaymentTotals(db: Db, date: CivilDate) {
+  const methods = listPaymentItems(db, "payment_method");
+  const sales = listSales(db, date);
+  const matrix = buildDayMatrix({ tabs: listCategories(db, "sale"), methods, sales });
+  return buildDayPaymentTotals({
+    matrix,
+    methods,
+    machines: listPaymentItems(db, "card_machine"),
+    sales,
+  });
+}
+
 /** FR-08 / FR-09: what the closing screen shows for a date. */
 export function getCashClosing(db: Db, date: CivilDate, now: Date): DayCashClosingResponse {
   // better-sqlite3 is synchronous: nothing can write between these reads.
@@ -161,6 +182,7 @@ export function getCashClosing(db: Db, date: CivilDate, now: Date): DayCashClosi
     suggestedOpeningCashCents: lastCount?.countedCashCents ?? null,
     suggestedFrom: lastCount?.date ?? null,
     ...dayCashTerms(db, date),
+    paymentTotals: dayPaymentTotals(db, date),
     closing,
   };
 }

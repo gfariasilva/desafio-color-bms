@@ -147,7 +147,7 @@ function assertNameIsFree(tx: Tx, kind: CategoryKind, nameKey: string, exceptId?
  * `active: false` only the deactivated ones, and undefined everything.
  */
 export function listCategories<K extends CategoryKind>(
-  db: AppDatabase,
+  db: AppDatabase | Tx,
   kind: K,
   active?: boolean,
 ): CategoryOf<K>[] {

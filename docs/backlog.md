@@ -1895,7 +1895,7 @@ The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [in
 
 | Done | # | Item | Requirements | Depends on |
 |---|---|---|---|---|
-| [ ] | [#29](#29--day-totals-per-payment-method-on-the-closing-screen) | Day totals per payment method on the closing screen | FR-37, FR-08; RN-05 | #9, #15 |
+| [x] | [#29](#29--day-totals-per-payment-method-on-the-closing-screen) | Day totals per payment method on the closing screen | FR-37, FR-08; RN-05 | #9, #15 |
 | [ ] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
 | [ ] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
 | [ ] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
@@ -1987,6 +1987,14 @@ Os totais são só exibidos: nada é digitado, gravado ou exportado. Fluxo previ
   **Quando** o proprietário confirma o fechamento
   **Então** o sistema bloqueia e pede para conferir os valores de novo: o fechamento nunca grava um dinheiro esperado que não foi exibido.
 - A ordem do teclado continua: saldo inicial do caixa → dinheiro contado → Enter (CS-4).
+
+**Done notes (follow-ups)**
+
+- **Core** (`packages/core/src/cash-closing/day-payment-totals.ts`): `buildDayPaymentTotals({ matrix, methods, machines, sales })` takes the method lines straight from `buildDayMatrix(...).methodTotals` (FR-19), so the closing and the day report cannot disagree; `dayPaymentTotalsSchema` is the new `paymentTotals` field of `dayCashClosingResponseSchema`. It imports the matrix type only (a value import would be a cycle: the day report imports the cash-closing schemas).
+- **Machine sub-lines (approved rule):** only under a method with a sale or refund that day that uses a machine (or whose sales have one): every **active** machine, even at R$ 0,00 (a sale on the wrong machine still shows against that machine's app), inactive machines with sales, and "Sem maquininha" for sales without one. A method at R$ 0,00 stays one line (CS-4). Sub-lines always add up to their method (a machine with sales is never deleted, FR-15).
+- **Server:** `getCashClosing()` fills `paymentTotals` from `listSales` + the lists (also in the close/reopen responses). `listCategories` / `listPaymentItems` now accept a transaction too. No migration, no audit rows.
+- **Web:** `components/cash-closing/DayPaymentTotals.tsx`, beside the closing form (open day) or beside the summary + "Reabrir dia" (closed day), always after them in tab order: Troco → Contado → Enter and Data → "Reabrir dia" are unchanged. Sub-line row headers carry a screen-reader prefix ("Cartão de débito · PagSeguro"). Vendas reads `?data=`; a linked date never follows the RN-15 day change. `ClosedDaySummary` is untouched (the day report reuses it).
+- Follow-up for **#30**: the "Troco inicial" label stays until FR-35 renames it to "Saldo inicial do caixa".
 
 **Business rules** _(verbatim from spec §5)_
 
