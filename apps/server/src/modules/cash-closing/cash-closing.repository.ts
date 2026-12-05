@@ -167,8 +167,25 @@ function dayPaymentTotals(db: Db, date: CivilDate) {
   });
 }
 
+/** The closing screen's data without the FR-37 totals (the day report has its own matrix). */
+export type DayCashState = Omit<DayCashClosingResponse, "paymentTotals">;
+
 /** FR-08 / FR-09: what the closing screen shows for a date. */
 export function getCashClosing(db: Db, date: CivilDate, now: Date): DayCashClosingResponse {
+  return withPaymentTotals(db, getCashClosingState(db, date, now));
+}
+
+/** Adds the FR-37 totals, read once, outside any write transaction. */
+function withPaymentTotals(db: Db, state: DayCashState): DayCashClosingResponse {
+  return { ...state, paymentTotals: dayPaymentTotals(db, state.date) };
+}
+
+/**
+ * FR-08 / FR-09: the closing of a date (RN-07 terms, stored closing, blocks), without the
+ * FR-37 totals. Used by the day report (FR-19), which builds the same matrix itself, and
+ * inside the closing and reopening transactions.
+ */
+export function getCashClosingState(db: Db, date: CivilDate, now: Date): DayCashState {
   // better-sqlite3 is synchronous: nothing can write between these reads.
   const closing = storedClosing(db, date);
   const lastCount = openingCashSuggestion(db, date);
@@ -182,7 +199,6 @@ export function getCashClosing(db: Db, date: CivilDate, now: Date): DayCashClosi
     suggestedOpeningCashCents: lastCount?.countedCashCents ?? null,
     suggestedFrom: lastCount?.date ?? null,
     ...dayCashTerms(db, date),
-    paymentTotals: dayPaymentTotals(db, date),
     closing,
   };
 }
@@ -211,7 +227,10 @@ export function closeDay(
   input: ParsedCloseDayInput,
   now: Date,
 ): DayCashClosingResponse {
-  return db.transaction((tx) => closeDayInTransaction(tx, date, input, now));
+  return withPaymentTotals(
+    db,
+    db.transaction((tx) => closeDayInTransaction(tx, date, input, now)),
+  );
 }
 
 /** `closeDay` inside the caller's transaction (e.g. the CONTA: conversion, #13). */
@@ -220,7 +239,7 @@ export function closeDayInTransaction(
   date: CivilDate,
   input: ParsedCloseDayInput,
   now: Date,
-): DayCashClosingResponse {
+): DayCashState {
   const block = blockOf(tx, date, now);
   if (block) throw blockError(block);
 
@@ -264,7 +283,7 @@ export function closeDayInTransaction(
     { entity: "day", entityId: date, action: "close", before: { status: "open" }, after },
     now,
   );
-  return getCashClosing(tx, date, now);
+  return getCashClosingState(tx, date, now);
 }
 
 /** The HTTP answer of each reason a day cannot be reopened. */
@@ -290,7 +309,10 @@ export function reopenDay(
   input: ParsedReopenDayInput,
   now: Date,
 ): DayCashClosingResponse {
-  return db.transaction((tx) => reopenDayInTransaction(tx, date, input, now));
+  return withPaymentTotals(
+    db,
+    db.transaction((tx) => reopenDayInTransaction(tx, date, input, now)),
+  );
 }
 
 /** `reopenDay` inside the caller's transaction (e.g. the CONTA: conversion, #13). */
@@ -299,7 +321,7 @@ export function reopenDayInTransaction(
   date: CivilDate,
   input: ParsedReopenDayInput,
   now: Date,
-): DayCashClosingResponse {
+): DayCashState {
   const block = reopenDayBlock(date, periodStatus(tx, date));
   if (block) throw reopenBlockError(block);
 
@@ -328,7 +350,7 @@ export function reopenDayInTransaction(
     },
     now,
   );
-  return getCashClosing(tx, date, now);
+  return getCashClosingState(tx, date, now);
 }
 
 /**

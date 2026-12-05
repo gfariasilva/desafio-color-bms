@@ -441,14 +441,19 @@ describe("FR-37: day totals per payment method (Fechamento page)", () => {
     }
   });
 
-  it("FR-37: a closed day shows the same lines in its summary", async () => {
+  it("FR-37: a closed day shows the same lines in its summary, with Ver vendas", async () => {
     day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
     renderAt("/fechamento");
     expect(await screen.findByText("Dia fechado")).toBeInTheDocument();
     expect(rowOf("Cartão de débito")).toHaveTextContent(money(15000));
     expect(rowOf("Cartão de débito · PagSeguro")).toHaveTextContent(money(10000));
-    const fix = screen.getByRole("link", { name: "Corrigir vendas" });
+    // RN-14: the day's sales are locked, so the link only shows them, with the way out (FR-09).
+    expect(screen.queryByRole("link", { name: "Corrigir vendas" })).not.toBeInTheDocument();
+    const fix = screen.getByRole("link", { name: "Ver vendas" });
     expect(fix).toHaveAttribute("href", `/vendas?data=${TODAY}`);
+    expect(
+      screen.getByText("Para corrigir uma venda deste dia, reabra o dia primeiro."),
+    ).toBeInTheDocument();
     // FR-09: "Reabrir dia" stays the first stop after Data; the links come after it.
     const reopenButton = screen.getByRole("button", { name: "Reabrir dia" });
     expect(

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Link } from "react-router-dom";
 import { formatCents, type DayPaymentTotals as Totals, type SaleTotals } from "@color-bms/core";
 import { Badge } from "@/components/ui/badge";
@@ -44,9 +45,19 @@ function ValueCells({ totals, sub }: { totals: SaleTotals; sub?: boolean }) {
  * the same date, to find and fix a wrong sale.
  *
  * It comes after the closing form in the page, so the closing's keyboard path (Troco →
- * Contado → Enter, CS-4) does not change.
+ * Contado → Enter, CS-4) does not change. On a closed day the sales are locked (RN-14): the
+ * second link only shows them ("Ver vendas") and a line says to reopen the day first (FR-09).
  */
-export function DayPaymentTotals({ date, totals }: { date: string; totals: Totals }) {
+export function DayPaymentTotals({
+  date,
+  totals,
+  closed,
+}: {
+  date: string;
+  totals: Totals;
+  /** The day is closed (RN-14): its sales can only be fixed after a reopening. */
+  closed: boolean;
+}) {
   return (
     <section aria-labelledby="payment-totals-title" className="min-w-0 max-w-xl flex-[1_1_24rem]">
       <Card>
@@ -66,35 +77,38 @@ export function DayPaymentTotals({ date, totals }: { date: string; totals: Total
                 <TableHead className="text-right">Líquido</TableHead>
               </TableRow>
             </TableHeader>
-            {totals.methods.map((method) => (
-              <TableBody key={method.paymentMethodId}>
-                <TableRow className={cn(method.machines.length > 0 && "border-b-0")}>
-                  <TableHead scope="row" className="font-medium text-foreground">
-                    <span className="flex items-center gap-2">
-                      {method.name}
-                      {method.active ? null : <Badge variant="outline">Inativa</Badge>}
-                    </span>
-                  </TableHead>
-                  <ValueCells totals={method} />
-                </TableRow>
-                {method.machines.map((machine, index) => (
-                  <TableRow
-                    key={machine.cardMachineId ?? "none"}
-                    className={cn("text-xs", index < method.machines.length - 1 && "border-b-0")}
-                  >
-                    <TableHead scope="row" className="h-7 py-1 pl-8 font-normal">
-                      {/* Screen readers hear "Cartão de débito · PagSeguro". */}
-                      <span className="sr-only">{method.name} · </span>
-                      {machine.name}
-                      {machine.active ? null : (
-                        <span className="text-muted-foreground"> (inativa)</span>
-                      )}
+            {/* One body for all methods, so each method's last row keeps its divider. */}
+            <TableBody>
+              {totals.methods.map((method) => (
+                <Fragment key={method.paymentMethodId}>
+                  <TableRow className={cn(method.machines.length > 0 && "border-b-0")}>
+                    <TableHead scope="row" className="font-medium text-foreground">
+                      <span className="flex items-center gap-2">
+                        {method.name}
+                        {method.active ? null : <Badge variant="outline">Inativa</Badge>}
+                      </span>
                     </TableHead>
-                    <ValueCells totals={machine} sub />
+                    <ValueCells totals={method} />
                   </TableRow>
-                ))}
-              </TableBody>
-            ))}
+                  {method.machines.map((machine, index) => (
+                    <TableRow
+                      key={machine.cardMachineId ?? "none"}
+                      className={cn("text-xs", index < method.machines.length - 1 && "border-b-0")}
+                    >
+                      <TableHead scope="row" className="h-7 py-1 pl-8 font-normal">
+                        {/* Screen readers hear "Cartão de débito · PagSeguro". */}
+                        <span className="sr-only">{method.name} · </span>
+                        {machine.name}
+                        {machine.active ? null : (
+                          <span className="text-muted-foreground"> (inativa)</span>
+                        )}
+                      </TableHead>
+                      <ValueCells totals={machine} sub />
+                    </TableRow>
+                  ))}
+                </Fragment>
+              ))}
+            </TableBody>
             <tfoot className="border-t-2 bg-muted/30">
               <TableRow>
                 <TableHead scope="row" className="font-medium text-foreground">
@@ -113,9 +127,14 @@ export function DayPaymentTotals({ date, totals }: { date: string; totals: Total
               <Link to={`/relatorios/dia?data=${date}`}>Ver relatório do dia</Link>
             </Button>
             <Button asChild variant="outline" size="sm">
-              <Link to={`/vendas?data=${date}`}>Corrigir vendas</Link>
+              <Link to={`/vendas?data=${date}`}>{closed ? "Ver vendas" : "Corrigir vendas"}</Link>
             </Button>
           </div>
+          {closed ? (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Para corrigir uma venda deste dia, reabra o dia primeiro.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
     </section>

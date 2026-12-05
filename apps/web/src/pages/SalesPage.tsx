@@ -135,17 +135,16 @@ export function SalesPage() {
   const valueField = useRef<HTMLInputElement>(null);
 
   // RN-15: the date starts as the server's today (never the browser clock). When the day
-  // changes, a form still on the old "today" follows it; a date the owner chose is kept, and
-  // so is a linked date (FR-37), even when it was today: the owner is checking that day.
+  // changes, a form still on the old "today" follows it; any other date is kept, so a linked
+  // past date (FR-37) stays, while a link to today follows the new day like any form on today.
   const previousToday = useRef<string | null>(null);
-  const followsToday = useRef(linked === null);
   useEffect(() => {
     const newToday = today.data;
     if (!newToday) return;
     const oldToday = previousToday.current;
     previousToday.current = newToday;
     setForm((current) =>
-      !editingRef.current && (!current.date || (followsToday.current && current.date === oldToday))
+      !editingRef.current && (!current.date || current.date === oldToday)
         ? { ...current, date: newToday }
         : current,
     );
@@ -154,7 +153,6 @@ export function SalesPage() {
   // FR-37: a new link while the page is open (another day's "Corrigir vendas") opens its day.
   useEffect(() => {
     if (linked === null || editingRef.current) return;
-    followsToday.current = false;
     setForm((current) => (current.date === linked ? current : { ...current, date: linked }));
   }, [linked]);
 

@@ -7,7 +7,7 @@ import {
 } from "@color-bms/core";
 import type { AppDatabase } from "../../db/client";
 import { expenses } from "../../db/schema";
-import { getCashClosing } from "../cash-closing/cash-closing.repository";
+import { getCashClosingState } from "../cash-closing/cash-closing.repository";
 import { getDayCashWithdrawals } from "../cash-withdrawals/cash-withdrawals.repository";
 import { listCategories } from "../categories/categories.repository";
 import { getDayExpenses } from "../expenses/expenses.repository";
@@ -36,7 +36,7 @@ export function getDayReport(db: AppDatabase, date: CivilDate, now: Date): DayRe
     and(eq(expenses.paymentDate, date), eq(expenses.status, "paid")),
   ).sort((a, b) => a.label.localeCompare(b.label, "pt-BR") || a.id - b.id);
   const withdrawals = getDayCashWithdrawals(db, date);
-  const cashClosing = getCashClosing(db, date, now);
+  const cashClosing = getCashClosingState(db, date, now);
 
   return {
     date,

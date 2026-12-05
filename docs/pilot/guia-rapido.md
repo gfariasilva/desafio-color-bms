@@ -56,7 +56,7 @@ Dinheiro **retirado** da gaveta que **não é despesa** (ex.: levar para o banco
 
 1. Conte o dinheiro da gaveta.
 2. **Troco inicial**: já vem preenchido com o dinheiro contado no último fechamento; confira. (No **primeiro dia** de uso, digite à mão.)
-3. Ao lado, em **Total do dia por forma de pagamento**, confira cada forma (e cada maquininha) com o aplicativo da PagSeguro, do Mercado Pago ou do banco. Se uma não bater, clique em **Ver relatório do dia** para achar a venda errada e em **Corrigir vendas** para corrigi-la (abre Vendas no mesmo dia). Um estorno conta no dia em que foi registrado, então pode não aparecer no mesmo dia no aplicativo da maquininha.
+3. Ao lado, em **Total do dia por forma de pagamento**, confira cada forma (e cada maquininha) com o aplicativo da PagSeguro, do Mercado Pago ou do banco. Se uma não bater, clique em **Ver relatório do dia** para achar a venda errada e em **Corrigir vendas** para corrigi-la (abre Vendas no mesmo dia). Um estorno conta no dia em que foi registrado, então pode não aparecer no mesmo dia no aplicativo da maquininha. Num dia já fechado, o botão vira **Ver vendas**: para corrigir, reabra o dia primeiro.
 4. Digite o **Dinheiro contado** → **Enter**.
 5. Se aparecer **diferença**: confira a contagem. Se estiver certa, escreva uma **observação** (ex.: "troco dado a mais") e tecle **Enter** de novo ("Fechar mesmo assim").
 

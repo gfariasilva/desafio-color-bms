@@ -173,7 +173,7 @@ export function ClosingPage() {
                 />
               )}
             </div>
-            <DayPaymentTotals date={data.date} totals={data.paymentTotals} />
+            <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed />
           </div>
         ) : data?.blocked ? (
           <p className="text-sm text-muted-foreground">{data.blocked}</p>
@@ -185,7 +185,7 @@ export function ClosingPage() {
               day={data}
               onClose={(input) => close(data.date, input)}
             />
-            <DayPaymentTotals date={data.date} totals={data.paymentTotals} />
+            <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed={false} />
           </div>
         ) : null}
       </section>

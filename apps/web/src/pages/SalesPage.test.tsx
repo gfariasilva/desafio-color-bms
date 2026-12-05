@@ -732,16 +732,26 @@ describe("Vendas: open on a linked date (FR-37)", () => {
     expect(value()).toHaveFocus();
   });
 
-  it("RN-15: a linked date stays when the server's today changes", async () => {
+  it("RN-15: a linked past date stays when the server's today changes", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderAt("/vendas?data=2026-11-16", queryClient);
+    await screen.findByRole("radio", { name: /Toner/ });
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue("2026-11-16"));
+
+    // The page was left open overnight: the minute check brings the new today.
+    act(() => queryClient.setQueryData(QUERY_KEYS.today, "2026-11-19"));
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveAttribute("max", "2026-11-19"));
+    expect(screen.getByLabelText("Data")).toHaveValue("2026-11-16");
+  });
+
+  it("RN-15: a link to today follows the new day, so new sales never land on yesterday", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderAt(`/vendas?data=${TODAY}`, queryClient);
     await screen.findByRole("radio", { name: /Toner/ });
     await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue(TODAY));
 
-    // The page was left open overnight: the minute check brings the new today.
     act(() => queryClient.setQueryData(QUERY_KEYS.today, "2026-11-19"));
-    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveAttribute("max", "2026-11-19"));
-    expect(screen.getByLabelText("Data")).toHaveValue(TODAY);
+    await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue("2026-11-19"));
   });
 
   it("RN-15: without a link, the date still follows the server's today", async () => {
