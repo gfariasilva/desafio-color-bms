@@ -168,8 +168,8 @@ function OpenDayCash({ report }: { report: DayReportResponse }) {
           {formatCents(report.cash.withdrawalsCents)}
         </CashLine>
         <p className="mt-3 text-sm text-muted-foreground">
-          O dia ainda não foi fechado: o troco inicial, o dinheiro contado e a diferença aparecem
-          depois do fechamento.{" "}
+          O dia ainda não foi fechado: o saldo inicial do caixa, o dinheiro contado e a diferença
+          aparecem depois do fechamento.{" "}
           {report.hasMovement ? (
             <Link
               to={`/fechamento?data=${report.date}`}

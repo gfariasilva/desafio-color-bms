@@ -12,6 +12,7 @@ import {
   expectedCashCents,
   MONTH_CLOSED_CODE,
   NO_MOVEMENT_CODE,
+  openingCashBlock,
   reopenDayBlock,
   todayCivilDate,
   type AuditValues,
@@ -19,9 +20,12 @@ import {
   type CivilDate,
   type CloseDayBlock,
   type DayCashClosingResponse,
+  type DayOpeningCash,
+  type OpeningCashBlock,
   type ParsedCloseDayInput,
   type ParsedReopenDayInput,
   type ReopenDayBlock,
+  type SaveOpeningCashInput,
 } from "@color-bms/core";
 import type { AppDatabase, AppTransaction } from "../../db/client";
 import { cashWithdrawals, days, expenses, paymentMethods, sales } from "../../db/schema";
@@ -34,8 +38,9 @@ import { listSales } from "../sales/sales.repository";
 
 /**
  * FR-08 / FR-09: the cash closing of a day ("fechamento de caixa"): the RN-07 terms read from
- * the day's records, the stored closing, closing a day and reopening it. The checks, the write
- * and its audit row (FR-18) run in one transaction.
+ * the day's records, the stored closing, closing a day and reopening it. FR-35: the opening
+ * cash saved during the day. The checks, the write and its audit row (FR-18) run in one
+ * transaction.
  */
 
 type Db = AppDatabase | AppTransaction;
@@ -136,19 +141,80 @@ function blockOf(db: Db, date: CivilDate, now: Date): CloseDayBlock | null {
 }
 
 /**
- * A-12: where the opening cash of an open day comes from.
- * - A reopened day (FR-09) keeps the opening cash it was closed with: suggest it again, so the
- *   owner does not retype it (`suggestedFrom` is the day itself).
- * - Otherwise, the counted cash of the latest closing before the date; none on the first day.
+ * FR-35: the opening cash stored in the day's row: saved during the day (PUT …/opening-cash),
+ * kept by a reopening (FR-09), or the one a closed day was closed with. Null: nothing saved.
+ * A row that only holds this value is not movement (A-15): only `MOVEMENT_DATES_SQL` decides.
  */
-function openingCashSuggestion(db: Db, date: CivilDate) {
-  const reopened = db
+function savedOpeningCash(db: Db, date: CivilDate): number | null {
+  const row = db
     .select({ openingCashCents: days.openingCashCents })
     .from(days)
-    .where(and(eq(days.date, date), eq(days.status, "open"), isNotNull(days.openingCashCents)))
+    .where(eq(days.date, date))
     .get();
-  if (reopened) return { date, countedCashCents: reopened.openingCashCents };
-  return lastCountBefore(db, date);
+  return row?.openingCashCents ?? null;
+}
+
+function openingCashBlockOf(db: Db, date: CivilDate, now: Date): OpeningCashBlock | null {
+  return openingCashBlock(date, todayCivilDate(now), periodStatus(db, date));
+}
+
+/** FR-35: the opening cash of a date, as Vendas and Fechamento show it. */
+export function getOpeningCash(db: Db, date: CivilDate, now: Date): DayOpeningCash {
+  // A-12: the suggestion is always the last count before the date, saved value or not, so
+  // Fechamento can say when they differ.
+  const lastCount = lastCountBefore(db, date);
+  return {
+    date,
+    openingCashCents: savedOpeningCash(db, date),
+    suggestedOpeningCashCents: lastCount?.countedCashCents ?? null,
+    suggestedFrom: lastCount?.date ?? null,
+    readOnly: openingCashBlockOf(db, date, now)?.message ?? null,
+  };
+}
+
+/**
+ * FR-35: saves the opening cash of an open day (RN-15: not in the future; RN-14: not on a
+ * closed day or month). Creates the day's row with status open when there is none. The change
+ * and its audit row (FR-18) go in one transaction; a save that changes nothing writes nothing.
+ */
+export function saveOpeningCash(
+  db: AppDatabase,
+  date: CivilDate,
+  input: SaveOpeningCashInput,
+  now: Date,
+): DayOpeningCash {
+  return db.transaction((tx) => {
+    const block = openingCashBlockOf(tx, date, now);
+    if (block) {
+      throw new BusinessError(
+        block.kind === "future" ? 400 : 409,
+        block.message,
+        block.kind === "future" ? undefined : DAY_CLOSED_CODE,
+      );
+    }
+    const before = savedOpeningCash(tx, date);
+    if (before !== input.openingCashCents) {
+      tx.insert(days)
+        .values({ date, status: "open", openingCashCents: input.openingCashCents })
+        .onConflictDoUpdate({
+          target: days.date,
+          set: { openingCashCents: input.openingCashCents },
+        })
+        .run();
+      recordAudit(
+        tx,
+        {
+          entity: "day",
+          entityId: date,
+          action: "update",
+          before: { openingCashCents: before },
+          after: { openingCashCents: input.openingCashCents },
+        },
+        now,
+      );
+    }
+    return getOpeningCash(tx, date, now);
+  });
 }
 
 /**
@@ -188,7 +254,6 @@ function withPaymentTotals(db: Db, state: DayCashState): DayCashClosingResponse 
 export function getCashClosingState(db: Db, date: CivilDate, now: Date): DayCashState {
   // better-sqlite3 is synchronous: nothing can write between these reads.
   const closing = storedClosing(db, date);
-  const lastCount = openingCashSuggestion(db, date);
   return {
     date,
     status: closing ? "closed" : "open",
@@ -196,8 +261,7 @@ export function getCashClosingState(db: Db, date: CivilDate, now: Date): DayCash
     blocked: blockOf(db, date, now)?.message ?? null,
     // FR-09: only a closed day can be reopened; say why not before the owner types a reason.
     reopenBlocked: closing ? (reopenDayBlock(date, periodStatus(db, date))?.message ?? null) : null,
-    suggestedOpeningCashCents: lastCount?.countedCashCents ?? null,
-    suggestedFrom: lastCount?.date ?? null,
+    openingCash: getOpeningCash(db, date, now),
     ...dayCashTerms(db, date),
     closing,
   };
@@ -242,6 +306,17 @@ export function closeDayInTransaction(
 ): DayCashState {
   const block = blockOf(tx, date, now);
   if (block) throw blockError(block);
+
+  // FR-08 / FR-35: the closing uses the day's saved opening cash. A request with another value
+  // was computed on a screen opened before the value changed (e.g. on Vendas): refuse it.
+  const saved = savedOpeningCash(tx, date);
+  if (saved !== null && saved !== input.openingCashCents) {
+    throw new BusinessError(
+      409,
+      "O saldo inicial do caixa mudou desde que a tela foi aberta. Confira os valores e feche de novo.",
+      CASH_CHANGED_CODE,
+    );
+  }
 
   const terms = dayCashTerms(tx, date);
   const expected = expectedCashCents({ openingCashCents: input.openingCashCents, ...terms });

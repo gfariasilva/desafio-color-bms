@@ -13,10 +13,10 @@ For the developer. One session of about **1 hour** at the shop, on **trial data*
 | Min | Topic | Owner does |
 |---|---|---|
 | 0–5 | Opening the system: desktop shortcut, Início, Alt+number, Enter/Tab/Esc. | Opens it from the shortcut. |
-| 5–20 | **Sale** (guide "Venda"): value → tab (digit or letters) → method → machine/installments → Enter. Split payment = two sales. Edit/delete today's sale. | Types 10–15 sales from his Excel. |
+| 5–20 | **Saldo inicial do caixa** (guide "Venda", FR-35): in the morning, on Vendas (top right), confirm the suggestion or type the amount → Enter; F2 changes it. Then the **sale**: value → tab (digit or letters) → method → machine/installments → Enter. Split payment = two sales. Edit/delete today's sale. | Saves the saldo inicial once, then types 10–15 sales from his Excel. |
 | 20–25 | **Refund** of a sale from another day. | One refund. |
 | 25–35 | **Expense** with and without "Pago com dinheiro do caixa"; **sangria**; a **fixed bill** paid from the till. | One of each. |
-| 35–45 | **Close the day**: count, difference and note, then **reopen** with a reason and close again. Day report. | Closes and reopens. |
+| 35–45 | **Close the day**: the saved saldo inicial (F2 to change it), count, difference and note, then **reopen** with a reason and close again. Day report. | Closes and reopens. |
 | 45–55 | **Stopwatch**: CS-2 (10 sales) and CS-4 (closing), below. | |
 | 55–60 | What to do if something goes wrong (guide); how the parallel period works ([`conferencia.md`](conferencia.md)); questions. | |
 

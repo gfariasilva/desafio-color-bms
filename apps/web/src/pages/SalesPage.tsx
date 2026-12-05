@@ -23,10 +23,12 @@ import {
   type CardFee,
   type CardMachine,
   type CreateSaleInput,
+  type DayOpeningCash,
   type ParsedCreateRefundInput,
   type PaymentMethod,
   type Sale,
 } from "@color-bms/core";
+import { OpeningCashField } from "@/components/cash-closing/OpeningCashField";
 import { DaySalesView } from "@/components/sales/DaySalesView";
 import { RefundForm } from "@/components/sales/RefundForm";
 import { describeSale } from "@/components/sales/describe-sale";
@@ -97,6 +99,10 @@ interface FormError {
  * opens the refund form (valor → motivo → Enter, Esc cancels); the refund is dated today.
  *
  * FR-37: a link with `?data=YYYY-MM-DD` (Fechamento's "Corrigir vendas") opens that date.
+ *
+ * FR-35: the saldo inicial do caixa of the date shown sits at the top right. It is never
+ * focused on its own (CS-2: focus stays on Valor) and, after Enter saves it, focus returns to
+ * Valor. Shift+Tab from Data reaches it.
  */
 export function SalesPage() {
   const queryClient = useQueryClient();
@@ -162,6 +168,27 @@ export function SalesPage() {
     queryFn: () => api.sales.day(listDate as string),
     enabled: listDate !== null,
   });
+
+  // FR-35: the opening cash of the date shown (the same saved value as on Fechamento).
+  const openingCash = useQuery({
+    queryKey: [...QUERY_KEYS.openingCashDay, listDate],
+    queryFn: () => api.cashClosing.openingCash(listDate as string),
+    enabled: listDate !== null,
+  });
+
+  async function saveOpeningCash(date: string, cents: number) {
+    let saved: DayOpeningCash;
+    try {
+      saved = await api.cashClosing.saveOpeningCash(date, cents);
+    } catch (failure) {
+      // Refused (e.g. the day was closed elsewhere): show the day as it is now (read-only).
+      void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.openingCashDay, date] });
+      throw failure;
+    }
+    queryClient.setQueryData([...QUERY_KEYS.openingCashDay, date], saved);
+    // Fechamento shows the same value (RN-07 uses it there).
+    void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.cashClosingDay, date] });
+  }
 
   // FR-04: the sale being refunded, from the day on screen; another day closes the form.
   const refunding =
@@ -374,6 +401,20 @@ export function SalesPage() {
       <PageHeader
         title="Vendas"
         description="Registre as vendas do dia: valor → aba → forma → Enter."
+        actions={
+          openingCash.data && openingCash.data.date === listDate ? (
+            <OpeningCashField
+              // A new date starts a new field (nothing typed carries over).
+              key={openingCash.data.date}
+              id="sales-opening-cash"
+              layout="stacked"
+              className="w-56"
+              value={openingCash.data}
+              onSave={(cents) => saveOpeningCash(openingCash.data.date, cents)}
+              onSaved={() => valueField.current?.focus()}
+            />
+          ) : null
+        }
       />
 
       <Card className="mb-4">

@@ -65,8 +65,13 @@ describe("FR-08: the closing screen data (GET /api/days/:date/cash-closing)", ()
       hasMovement: true,
       blocked: null,
       reopenBlocked: null,
-      suggestedOpeningCashCents: 12500,
-      suggestedFrom: YESTERDAY,
+      openingCash: {
+        date: TODAY,
+        openingCashCents: null,
+        suggestedOpeningCashCents: 12500,
+        suggestedFrom: YESTERDAY,
+        readOnly: null,
+      },
       cashSalesCents: 4000,
       tillExpensesCents: 4500,
       withdrawalsCents: 3000,
@@ -97,7 +102,11 @@ describe("FR-08: the closing screen data (GET /api/days/:date/cash-closing)", ()
   it("FR-08: first day of use: no opening cash is suggested", async () => {
     await createSale(ctx);
     const preview = await getCashClosing(ctx, TODAY);
-    expect(preview).toMatchObject({ suggestedOpeningCashCents: null, suggestedFrom: null });
+    expect(preview.openingCash).toMatchObject({
+      openingCashCents: null,
+      suggestedOpeningCashCents: null,
+      suggestedFrom: null,
+    });
   });
 
   it("A-12: the suggestion comes from the latest closing before the date, not after it", async () => {
@@ -108,7 +117,10 @@ describe("FR-08: the closing screen data (GET /api/days/:date/cash-closing)", ()
     await closeDayWithCount(ctx, TODAY, { openingCashCents: 0, countedCashCents: 5000 });
 
     const preview = await getCashClosing(ctx, YESTERDAY);
-    expect(preview).toMatchObject({ suggestedOpeningCashCents: 1000, suggestedFrom: "2026-11-16" });
+    expect(preview.openingCash).toMatchObject({
+      suggestedOpeningCashCents: 1000,
+      suggestedFrom: "2026-11-16",
+    });
   });
 
   it("A-12: a closed day without a count is skipped by the suggestion", async () => {
@@ -117,7 +129,10 @@ describe("FR-08: the closing screen data (GET /api/days/:date/cash-closing)", ()
     closeDay(ctx, "2026-11-16"); // a row with no cash fields, as the RN-14 test shortcut writes
     await createSale(ctx);
     const preview = await getCashClosing(ctx, TODAY);
-    expect(preview).toMatchObject({ suggestedOpeningCashCents: 700, suggestedFrom: "2026-11-15" });
+    expect(preview.openingCash).toMatchObject({
+      suggestedOpeningCashCents: 700,
+      suggestedFrom: "2026-11-15",
+    });
   });
 
   it("A-15: a day without movement says it does not need closing", async () => {
@@ -227,7 +242,7 @@ describe("FR-08: close the day (POST /api/days/:date/close)", () => {
     await createSale(ctx);
     const response = await postClose(ctx, TODAY, { countedCashCents: 2500 });
     expect(response.statusCode).toBe(400);
-    expect(response.json()).toEqual({ error: "Informe o troco inicial." });
+    expect(response.json()).toEqual({ error: "Informe o saldo inicial do caixa." });
     expect((await getCashClosing(ctx, TODAY)).status).toBe("open");
   });
 

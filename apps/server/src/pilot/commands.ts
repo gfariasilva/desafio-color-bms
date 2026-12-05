@@ -345,7 +345,7 @@ export async function goLive(ctx: PilotContext, options: GoLiveOptions = {}): Pr
   writeMode(layout, "real");
 
   if (!(await startAndWait(ctx))) return 1;
-  ctx.print("Uso real iniciado. No primeiro fechamento, informe o troco inicial à mão.");
+  ctx.print("Uso real iniciado. No primeiro dia, informe o saldo inicial do caixa à mão.");
   if (oneDrive === null) {
     ctx.print("ATENÇÃO: sem pasta do OneDrive, o sistema está sem backup.");
     ctx.print("Configure-a no sistema, em Configurações > Pasta do OneDrive.");

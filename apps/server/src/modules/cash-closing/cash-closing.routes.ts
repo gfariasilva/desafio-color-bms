@@ -3,12 +3,19 @@ import {
   closeDayInputSchema,
   dayParamsSchema,
   reopenDayInputSchema,
+  saveOpeningCashInputSchema,
   type CivilDate,
 } from "@color-bms/core";
 import type { Clock } from "../../clock";
 import type { DatabaseConnection } from "../../db/client";
 import { parseOr400, sendError } from "../../http/route-helpers";
-import { closeDay, getCashClosing, reopenDay } from "./cash-closing.repository";
+import {
+  closeDay,
+  getCashClosing,
+  getOpeningCash,
+  reopenDay,
+  saveOpeningCash,
+} from "./cash-closing.repository";
 
 /**
  * Runs after a day is closed and committed (FR-08): the place where the daily and monthly
@@ -34,7 +41,10 @@ export function runAfterDayClosed(
     });
 }
 
-/** FR-08: the closing screen, closing a day; FR-09: reopening it. */
+/**
+ * FR-08: the closing screen, closing a day; FR-09: reopening it; FR-35: the opening cash saved
+ * during the day (Vendas and Fechamento).
+ */
 export function registerCashClosingRoutes(
   app: FastifyInstance,
   { db }: DatabaseConnection,
@@ -45,6 +55,24 @@ export function registerCashClosingRoutes(
     const params = parseOr400(dayParamsSchema, request.params, reply);
     if (!params) return reply;
     return getCashClosing(db, params.date, clock());
+  });
+
+  app.get("/api/days/:date/opening-cash", async (request, reply) => {
+    const params = parseOr400(dayParamsSchema, request.params, reply);
+    if (!params) return reply;
+    return getOpeningCash(db, params.date, clock());
+  });
+
+  app.put("/api/days/:date/opening-cash", async (request, reply) => {
+    const params = parseOr400(dayParamsSchema, request.params, reply);
+    if (!params) return reply;
+    const input = parseOr400(saveOpeningCashInputSchema, request.body, reply);
+    if (!input) return reply;
+    try {
+      return saveOpeningCash(db, params.date, input, clock());
+    } catch (error) {
+      return sendError(reply, error);
+    }
   });
 
   app.post("/api/days/:date/close", async (request, reply) => {

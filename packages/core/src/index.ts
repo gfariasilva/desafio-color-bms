@@ -25,6 +25,7 @@ export * from "./cash-closing/cash-closing";
 export * from "./cash-closing/day-payment-totals";
 export * from "./cash-closing/cash-closing-rules";
 export * from "./cash-closing/reopen-day";
+export * from "./cash-closing/opening-cash";
 export * from "./fixed-expenses/fixed-expense-templates";
 export * from "./fixed-expenses/month-generation";
 export * from "./fixed-expenses/fixed-expenses";

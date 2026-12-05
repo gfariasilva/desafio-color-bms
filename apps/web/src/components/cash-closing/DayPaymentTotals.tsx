@@ -44,7 +44,7 @@ function ValueCells({ totals, sub }: { totals: SaleTotals; sub?: boolean }) {
  * one sub-line per machine and "Sem maquininha". The links open the day report and Vendas on
  * the same date, to find and fix a wrong sale.
  *
- * It comes after the closing form in the page, so the closing's keyboard path (Troco →
+ * It comes after the closing form in the page, so the closing's keyboard path (Saldo inicial →
  * Contado → Enter, CS-4) does not change. On a closed day the sales are locked (RN-14): the
  * second link only shows them ("Ver vendas") and a line says to reopen the day first (FR-09).
  */

@@ -75,12 +75,14 @@ import {
   type MonthIncomeResponse,
   type MonthSummary,
   dayCashClosingResponseSchema,
+  dayOpeningCashSchema,
   type CloseDayInput,
   type ReopenDayInput,
   monthClosingResponseSchema,
   type MonthClosingResponse,
   type ReopenMonthInput,
   type DayCashClosingResponse,
+  type DayOpeningCash,
   cashWithdrawalSchema,
   dayCashWithdrawalsResponseSchema,
   type CashWithdrawal,
@@ -223,6 +225,11 @@ export const QUERY_KEYS = {
   cashClosing: ["cashClosing"],
   /** FR-08: followed by the civil date: ["cashClosing", "day", "2026-11-18"]. */
   cashClosingDay: ["cashClosing", "day"],
+  /**
+   * FR-35: followed by the civil date: ["cashClosing", "openingCash", "2026-11-18"]. Under
+   * cashClosing, so a closing or reopening refreshes it on Vendas too.
+   */
+  openingCashDay: ["cashClosing", "openingCash"],
   /** FR-27: the alerts of Início (refetched each time Início opens). */
   homeAlerts: ["alerts"],
   /** GET /api/health: version, startup checks and trial mode (#26). */
@@ -397,6 +404,17 @@ export const api = {
         `/api/days/${encodeURIComponent(date)}/close`,
         input,
         dayCashClosingResponseSchema,
+      ),
+    /** FR-35: the opening cash of a day (saved value, A-12 suggestion, read-only reason). */
+    openingCash: (date: string): Promise<DayOpeningCash> =>
+      getJson(`/api/days/${encodeURIComponent(date)}/opening-cash`, dayOpeningCashSchema),
+    /** FR-35: saves the opening cash of an open day; answers with the saved state. */
+    saveOpeningCash: (date: string, openingCashCents: number): Promise<DayOpeningCash> =>
+      requestJson(
+        "PUT",
+        `/api/days/${encodeURIComponent(date)}/opening-cash`,
+        { openingCashCents },
+        dayOpeningCashSchema,
       ),
     /** FR-09: reopen a closed day with a reason; answers with the day, open again. */
     reopen: (date: string, input: ReopenDayInput): Promise<DayCashClosingResponse> =>

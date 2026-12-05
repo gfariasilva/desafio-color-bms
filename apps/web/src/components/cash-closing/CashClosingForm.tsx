@@ -5,8 +5,6 @@ import {
   closeDayInputSchema,
   expectedCashCents,
   formatCents,
-  formatCivilDate,
-  formatMoneyInput,
   parseMoneyText,
   type CloseDayInput,
   type DayCashClosingResponse,
@@ -17,12 +15,15 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { CashLine } from "./CashLine";
 import { DifferenceBadge } from "./DifferenceBadge";
+import { OpeningCashField, type OpeningCashDraft } from "./OpeningCashField";
 
 interface CashClosingFormProps {
   /** An open day with movement (FR-08). The page keys this form by date. */
   day: DayCashClosingResponse;
   /** Saves the closing; rejects with an Error whose message is pt-BR (shown in the alert). */
   onClose: (input: CloseDayInput) => Promise<unknown>;
+  /** FR-35: saves the day's opening cash (PUT); rejects with a pt-BR Error. */
+  onSaveOpeningCash: (cents: number) => Promise<unknown>;
 }
 
 /** Text typed in a money field → cents; undefined when blank, null when malformed. */
@@ -33,38 +34,58 @@ function readMoney(text: string): number | null | undefined {
 
 /**
  * FR-08: the cash closing form. RN-07 is shown line by line and recomputed as the owner types:
- * Troco inicial (pre-filled from the last count, A-12; empty on the first day) + Vendas em
- * dinheiro − Despesas pagas do caixa − Sangrias = Dinheiro esperado; then Dinheiro contado and
- * the Diferença.
+ * Saldo inicial do caixa (the day's saved value, FR-35; else the last count as a suggestion,
+ * A-12; empty on the first day) + Vendas em dinheiro − Despesas pagas do caixa − Sangrias =
+ * Dinheiro esperado; then Dinheiro contado and the Diferença.
  *
- * Keyboard (NFR-05): focus starts on Troco inicial (text selected, so typing replaces it) →
- * Tab → Dinheiro contado → Enter. With no difference the day closes. With a difference the
- * form asks to confirm: the difference is highlighted, focus goes to Observação (optional) and
- * Enter closes anyway; Esc goes back to Dinheiro contado.
+ * Keyboard (NFR-05, CS-4): focus starts on Saldo inicial (text selected, so typing replaces
+ * it; Enter saves it and goes on) → Tab → Dinheiro contado → Enter. With no difference the
+ * day closes. With a difference the form asks to confirm: the difference is highlighted, focus
+ * goes to Observação (optional) and Enter closes anyway; Esc goes back to Dinheiro contado.
  */
-export function CashClosingForm({ day, onClose }: CashClosingFormProps) {
-  const [opening, setOpening] = useState(
-    day.suggestedOpeningCashCents === null ? "" : formatMoneyInput(day.suggestedOpeningCashCents),
-  );
+export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosingFormProps) {
+  // FR-35: what the Saldo inicial field shows (saved value, suggestion or what is typed).
+  const [opening, setOpening] = useState<OpeningCashDraft>(() => ({
+    cents:
+      day.openingCash.openingCashCents ?? day.openingCash.suggestedOpeningCashCents ?? undefined,
+    saving: false,
+    failed: false,
+  }));
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The error was found here, before any request (not a refusal from the server), so fixing
+  // the values clears it.
+  const localError = useRef(false);
   const [pending, setPending] = useState(false);
-  const openingField = useRef<HTMLInputElement>(null);
   const countedField = useRef<HTMLInputElement>(null);
   const noteField = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // FR-08: Enter while the opening cash is still being saved closes once the save is done, on
+  // the saved value (never on one the server does not hold yet). A failed save cancels it:
+  // the field shows why, and the owner fixes it and closes again.
+  const [submitAfterSave, setSubmitAfterSave] = useState(false);
+  useEffect(() => {
+    if (!submitAfterSave || opening.saving) return;
+    setSubmitAfterSave(false);
+    if (!opening.failed) form.current?.requestSubmit();
+  }, [submitAfterSave, opening.saving, opening.failed]);
 
-  useEffect(() => openingField.current?.focus(), []);
-
-  // The day's records changed (a refetch): a difference confirmed on the old terms is not
-  // confirmed any more (FR-08).
+  // The day's records or its opening cash changed (a refetch, a save): a difference confirmed
+  // on the old terms is not confirmed any more (FR-08).
   useEffect(() => {
     setConfirming(false);
-  }, [day.cashSalesCents, day.tillExpensesCents, day.withdrawalsCents]);
+  }, [day.cashSalesCents, day.tillExpensesCents, day.withdrawalsCents, opening.cents]);
+
+  // A message about the values typed (e.g. "Informe o saldo inicial do caixa.") goes once
+  // the opening cash changes; a refusal from the server stays until the next try.
+  useEffect(() => {
+    if (localError.current) setError(null);
+  }, [opening.cents]);
 
   // RN-07, live: "—" until the values can be read.
-  const openingCents = readMoney(opening);
+  const openingCents = opening.cents;
   const countedCents = readMoney(counted);
   const expected =
     typeof openingCents === "number"
@@ -87,11 +108,21 @@ export function CashClosingForm({ day, onClose }: CashClosingFormProps) {
     setError(null);
   }
 
+  function failHere(message: string) {
+    localError.current = true;
+    setError(message);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
+    // FR-08: never close on an opening cash that is still being saved.
     if (pending) return;
+    if (opening.saving) {
+      setSubmitAfterSave(true);
+      return;
+    }
     if (openingCents === null || countedCents === null) {
-      setError("Valor inválido. Digite, por exemplo, 150,00.");
+      failHere("Valor inválido. Digite, por exemplo, 150,00.");
       return;
     }
     // The same schema as the server, so its pt-BR messages show before any request.
@@ -103,7 +134,7 @@ export function CashClosingForm({ day, onClose }: CashClosingFormProps) {
       ...(expected === null ? {} : { expectedCashCents: expected }),
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? "Dados inválidos.");
+      failHere(parsed.error.issues[0]?.message ?? "Dados inválidos.");
       return;
     }
     setError(null);
@@ -116,6 +147,7 @@ export function CashClosingForm({ day, onClose }: CashClosingFormProps) {
     setPending(true);
     onClose(parsed.data).catch((failure: unknown) => {
       // The server may still refuse (e.g. the day was closed elsewhere): say why.
+      localError.current = false;
       setPending(false);
       setConfirming(false);
       setError(failure instanceof Error ? failure.message : "Erro inesperado. Tente de novo.");
@@ -133,34 +165,23 @@ export function CashClosingForm({ day, onClose }: CashClosingFormProps) {
   return (
     <Card className="max-w-xl">
       <CardContent className="p-4">
-        <form onSubmit={submit} onKeyDown={backOnEscape} noValidate aria-label="Fechar o dia">
-          <CashLine
-            label={
-              <div>
-                <label htmlFor="closing-opening">Troco inicial (R$)</label>
-                <p className="text-xs text-muted-foreground">
-                  {day.suggestedFrom === day.date
-                    ? // FR-09: a reopened day starts with the opening cash it was closed with.
-                      "Troco do fechamento anterior deste dia."
-                    : day.suggestedFrom
-                      ? `Contado no fechamento de ${formatCivilDate(day.suggestedFrom)}.`
-                      : "Primeiro fechamento: digite o troco inicial."}
-                </p>
-              </div>
-            }
-          >
-            <Input
-              id="closing-opening"
-              ref={openingField}
-              inputMode="decimal"
-              autoComplete="off"
-              placeholder="0,00"
-              className="w-36 text-right tabular-nums"
-              value={opening}
-              onFocus={(event) => event.target.select()}
-              onChange={(event) => changeAmount(setOpening, event.target.value)}
-            />
-          </CashLine>
+        <form
+          ref={form}
+          onSubmit={submit}
+          onKeyDown={backOnEscape}
+          noValidate
+          aria-label="Fechar o dia"
+        >
+          <OpeningCashField
+            id="closing-opening"
+            className="border-b py-1"
+            value={day.openingCash}
+            onSave={onSaveOpeningCash}
+            onSaved={() => countedField.current?.focus()}
+            onDraftChange={setOpening}
+            showMismatch
+            autoFocus
+          />
           <CashLine sign="+" label="Vendas em dinheiro (líquidas de estornos)" testId="cash-sales">
             {formatCents(day.cashSalesCents)}
           </CashLine>

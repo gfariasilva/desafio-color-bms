@@ -74,12 +74,12 @@ describe("FR-09: reopen a day (POST /api/days/:date/reopen)", () => {
     });
   });
 
-  it("A-12: a reopened day suggests the opening cash it was closed with", async () => {
+  it("FR-35: a reopened day keeps the opening cash it was closed with, now as saved", async () => {
     await closedYesterday(ctx);
     const reopened = await postReopen(ctx, YESTERDAY, { reason: "venda esquecida" });
-    expect(dayCashClosingResponseSchema.parse(reopened.json())).toMatchObject({
-      suggestedOpeningCashCents: 10000,
-      suggestedFrom: YESTERDAY,
+    expect(dayCashClosingResponseSchema.parse(reopened.json()).openingCash).toMatchObject({
+      openingCashCents: 10000,
+      readOnly: null,
     });
   });
 

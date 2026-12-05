@@ -187,7 +187,7 @@ export const days = sqliteTable("days", {
   status: text("status", { enum: ["open", "closed"] }).notNull(),
   /** ISO-8601 UTC instant of the last closing; null while open. */
   closedAt: text("closed_at"),
-  /** FR-08: troco inicial, integer cents. */
+  /** FR-08 / FR-35: saldo inicial do caixa, integer cents, saved during the day. */
   openingCashCents: integer("opening_cash_cents"),
   /** RN-07: dinheiro esperado at closing time, integer cents (may be negative). */
   expectedCashCents: integer("expected_cash_cents"),

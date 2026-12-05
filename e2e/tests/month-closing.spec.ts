@@ -45,8 +45,8 @@ test("FR-16 / FR-17: close the pending day, close the month, then reopen it, key
   await expect(pending.getByRole("link", { name: "31/07/2026" })).toBeVisible();
   await expect(month.getByRole("button", { name: "Fechar mês" })).toHaveCount(0);
 
-  // Close 31/07: troco 125,00 (A-12) → Tab → contado 175 → Enter (no difference).
-  const opening = page.getByLabel("Troco inicial (R$)");
+  // Close 31/07: saldo inicial 125,00 (A-12) → Tab → contado 175 → Enter (no difference).
+  const opening = page.getByLabel("Saldo inicial do caixa (R$)");
   await opening.focus();
   await expect(opening).toHaveValue("125,00");
   await pressKeys(page, ["Tab", ...chars("175"), "Enter"]);

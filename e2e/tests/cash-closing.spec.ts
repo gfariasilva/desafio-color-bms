@@ -63,16 +63,17 @@ test("FR-08: close a day with a cash sale, an expense from the till and a sangri
   await page.keyboard.press("Enter");
 
   // FR-08: the RN-07 terms, with the opening cash pre-filled and focused.
-  const opening = page.getByLabel("Troco inicial (R$)");
+  const opening = page.getByLabel("Saldo inicial do caixa (R$)");
   await expect(opening).toBeFocused();
   await expect(opening).toHaveValue("100,00");
-  await expect(page.getByText("Contado no fechamento de 14/09/2026.")).toBeVisible();
+  await expect(page.getByText("sugerido do fechamento de 14/09")).toBeVisible();
   await expect(page.getByTestId("cash-sales")).toHaveText("R$ 50,00");
   await expect(page.getByTestId("till-expenses")).toHaveText("R$ 45,00");
   await expect(page.getByTestId("withdrawals")).toHaveText("R$ 30,00");
   await expect(page.getByTestId("expected-cash")).toHaveText("R$ 75,00");
 
-  // Troco → Tab → Dinheiro contado 70 → Enter: a R$ 5,00 shortage asks for confirmation.
+  // Saldo inicial → Tab → Dinheiro contado 70 → Enter: a R$ 5,00 shortage asks for
+  // confirmation. The untouched suggestion is not saved on its own (FR-35); the closing stores it.
   await pressKeys(page, ["Tab", ...chars("70")]);
   await expect(page.getByTestId("difference")).toHaveText("Falta de R$ 5,00");
   await page.keyboard.press("Enter");
@@ -126,12 +127,12 @@ test("FR-08: first day of use: the opening cash is typed; no difference closes a
   await cashSale(api, catalog, date, 2000);
 
   await page.goto(`/fechamento?data=${date}`);
-  const opening = page.getByLabel("Troco inicial (R$)");
+  const opening = page.getByLabel("Saldo inicial do caixa (R$)");
   await expect(opening).toBeFocused();
   await expect(opening).toHaveValue("");
-  await expect(page.getByText("Primeiro fechamento: digite o troco inicial.")).toBeVisible();
+  await expect(page.getByText("Primeiro dia: digite o saldo inicial.")).toBeVisible();
 
-  // Troco 10 → Tab → contado 30 → Enter.
+  // Saldo inicial 10 → Tab (saves it, FR-35) → contado 30 → Enter.
   await pressKeys(page, [...chars("10"), "Tab", ...chars("30")]);
   await expect(page.getByTestId("expected-cash")).toHaveText("R$ 30,00");
   await expect(page.getByTestId("difference")).toHaveText("Sem diferença");
@@ -193,14 +194,13 @@ test("FR-09: reopen a closed day with a reason, keyboard only, and close it agai
     before: { status: "closed", countedCashCents: 3000, differenceCents: 0 },
   });
 
-  // FR-08: a new closing. Reload to see the new sale; focus starts on Troco inicial.
+  // FR-08: a new closing. Reload to see the new sale; focus starts on the saldo inicial.
   await page.reload();
-  const opening = page.getByLabel("Troco inicial (R$)");
+  const opening = page.getByLabel("Saldo inicial do caixa (R$)");
   await expect(opening).toBeFocused();
   await expect(page.getByTestId("cash-sales")).toHaveText("R$ 25,00");
-  // A-12: the opening cash is the one the day was closed with. Tab → contado 35 → Enter.
-  await expect(opening).toHaveValue("10,00");
-  await expect(page.getByText("Troco do fechamento anterior deste dia.")).toBeVisible();
+  // FR-35: the opening cash the day was closed with stays saved. Tab → contado 35 → Enter.
+  await expect(opening).toHaveText("R$ 10,00");
   await pressKeys(page, ["Tab", ...chars("35")]);
   await expect(page.getByTestId("difference")).toHaveText("Sem diferença");
   await page.keyboard.press("Enter");
@@ -254,8 +254,8 @@ test("FR-37: totals per payment method and machine on Fechamento; Corrigir venda
   await cashSale(api, catalog, date, 2500);
 
   await page.goto(`/fechamento?data=${date}`);
-  // CS-4: the closing's keyboard path is unchanged: focus starts on Troco inicial.
-  await expect(page.getByLabel("Troco inicial (R$)")).toBeFocused();
+  // CS-4: the closing's keyboard path is unchanged: focus starts on the saldo inicial.
+  await expect(page.getByLabel("Saldo inicial do caixa (R$)")).toBeFocused();
 
   const totals = page.getByRole("region", { name: "Total do dia por forma de pagamento" });
   const row = (name: string) =>
@@ -285,7 +285,7 @@ test("FR-37: totals per payment method and machine on Fechamento; Corrigir venda
   // Keyboard only: from the closing, Tab reaches "Corrigir vendas" after the form; Enter
   // opens Vendas on the same date.
   await page.goto(`/fechamento?data=${date}`);
-  await expect(page.getByLabel("Troco inicial (R$)")).toBeFocused();
+  await expect(page.getByLabel("Saldo inicial do caixa (R$)")).toBeFocused();
   const fix = totals.getByRole("link", { name: "Corrigir vendas" });
   for (let presses = 0; presses < 12; presses++) {
     if (await fix.evaluate((link) => link === document.activeElement)) break;

@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatCents, type DayCashClosingResponse } from "@color-bms/core";
+import { formatCents, type DayCashClosingResponse, type DayOpeningCash } from "@color-bms/core";
 import { AppRoutes, ROUTER_FUTURE } from "@/App";
 
 function renderAt(path: string) {
@@ -60,6 +60,18 @@ const PAYMENT_TOTALS: DayCashClosingResponse["paymentTotals"] = {
   total: line(22000, 299),
 };
 
+/** FR-35: nothing saved yet; the last count (R$ 125,00 on 17/11) is the suggestion (A-12). */
+function openingCash(overrides: Partial<DayOpeningCash> = {}): DayOpeningCash {
+  return {
+    date: TODAY,
+    openingCashCents: null,
+    suggestedOpeningCashCents: 12500,
+    suggestedFrom: "2026-11-17",
+    readOnly: null,
+    ...overrides,
+  };
+}
+
 /** The full day of the server tests: RN-07 expects 125,00 + 40,00 − 45,00 − 30,00 = 90,00. */
 function openDay(overrides: Partial<DayCashClosingResponse> = {}): DayCashClosingResponse {
   return {
@@ -68,8 +80,7 @@ function openDay(overrides: Partial<DayCashClosingResponse> = {}): DayCashClosin
     hasMovement: true,
     blocked: null,
     reopenBlocked: null,
-    suggestedOpeningCashCents: 12500,
-    suggestedFrom: "2026-11-17",
+    openingCash: openingCash(),
     cashSalesCents: 4000,
     tillExpensesCents: 4500,
     withdrawalsCents: 3000,
@@ -84,6 +95,10 @@ function closedDay(body: { openingCashCents: number; countedCashCents: number; n
   return openDay({
     status: "closed",
     blocked: "O dia 18/11/2026 já está fechado.",
+    openingCash: openingCash({
+      openingCashCents: body.openingCashCents,
+      readOnly: "Dia 18/11/2026 fechado: o saldo inicial do caixa não pode ser alterado.",
+    }),
     closing: {
       openingCashCents: body.openingCashCents,
       expectedCashCents: expected,
@@ -97,14 +112,23 @@ function closedDay(body: { openingCashCents: number; countedCashCents: number; n
 
 let day: DayCashClosingResponse;
 const posts: { url: string; body: unknown }[] = [];
+/** FR-35: the bodies of PUT …/opening-cash, in order. */
+const puts: { url: string; body: unknown }[] = [];
 /** FR-09: when set, POST …/reopen answers with this error instead of reopening. */
 let reopenError: { status: number; body: unknown } | null = null;
+/** FR-35: when set, PUT …/opening-cash waits for this promise before answering. */
+let putGate: Promise<void> | null = null;
+/** FR-35: when set, PUT …/opening-cash answers with this error instead of saving. */
+let putError: { status: number; body: unknown } | null = null;
 const fetchMock = vi.fn<typeof fetch>();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
   posts.length = 0;
+  puts.length = 0;
   reopenError = null;
+  putGate = null;
+  putError = null;
   day = openDay();
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (input, init) => {
@@ -122,6 +146,14 @@ beforeEach(() => {
         closeBlocked:
           "O mês 11/2026 ainda não terminou. Ele pode ser fechado a partir de 30/11/2026.",
       });
+    }
+    if (init?.method === "PUT" && url.endsWith("/opening-cash")) {
+      const body = JSON.parse(String(init.body)) as { openingCashCents: number };
+      puts.push({ url, body });
+      if (putGate) await putGate;
+      if (putError) return json(putError.body, putError.status);
+      day = { ...day, openingCash: { ...day.openingCash, ...body } };
+      return json(day.openingCash);
     }
     if (init?.method === "POST" && url.endsWith("/reopen")) {
       posts.push({ url, body: JSON.parse(String(init.body)) });
@@ -149,7 +181,7 @@ afterEach(() => {
 
 /** The day's section (the month's section below has its own status line). */
 const daySection = () => within(screen.getByRole("region", { name: "Fechamento de caixa" }));
-const opening = () => screen.getByLabelText("Troco inicial (R$)");
+const opening = () => screen.getByLabelText("Saldo inicial do caixa (R$)");
 const counted = () => screen.getByLabelText("Dinheiro contado (R$)");
 const note = () => screen.getByLabelText("Observação");
 
@@ -167,7 +199,7 @@ describe("FR-08: close the day (Fechamento page)", () => {
     await openPage();
     expect(opening()).toHaveValue("125,00");
     expect(opening()).toHaveFocus();
-    expect(screen.getByText("Contado no fechamento de 17/11/2026.")).toBeInTheDocument();
+    expect(screen.getByText("sugerido do fechamento de 17/11")).toBeInTheDocument();
     expect(screen.getByTestId("cash-sales")).toHaveTextContent(money(4000));
     expect(screen.getByTestId("till-expenses")).toHaveTextContent(money(4500));
     expect(screen.getByTestId("withdrawals")).toHaveTextContent(money(3000));
@@ -179,14 +211,16 @@ describe("FR-08: close the day (Fechamento page)", () => {
   });
 
   it("FR-08: first day of use: the opening cash starts empty and must be typed", async () => {
-    day = openDay({ suggestedOpeningCashCents: null, suggestedFrom: null });
+    day = openDay({
+      openingCash: openingCash({ suggestedOpeningCashCents: null, suggestedFrom: null }),
+    });
     await openPage();
     expect(opening()).toHaveValue("");
-    expect(screen.getByText("Primeiro fechamento: digite o troco inicial.")).toBeInTheDocument();
+    expect(screen.getByText("Primeiro dia: digite o saldo inicial.")).toBeInTheDocument();
 
     fireEvent.change(counted(), { target: { value: "90,00" } });
     submit();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Informe o troco inicial.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Informe o saldo inicial do caixa.");
     expect(posts).toEqual([]);
   });
 
@@ -344,11 +378,11 @@ describe("FR-09: reopen a day (Fechamento page)", () => {
     expect(screen.queryByText("Dia fechado")).not.toBeInTheDocument();
   });
 
-  it("A-12: after a reopening, the opening cash is the one the day was closed with", async () => {
-    day = openDay({ suggestedOpeningCashCents: 10000, suggestedFrom: TODAY });
+  it("FR-35: after a reopening, the opening cash the day was closed with shows as saved", async () => {
+    day = openDay({ openingCash: openingCash({ openingCashCents: 10000 }) });
     await openPage();
-    expect(opening()).toHaveValue("100,00");
-    expect(screen.getByText("Troco do fechamento anterior deste dia.")).toBeInTheDocument();
+    expect(opening()).toHaveTextContent(money(10000));
+    expect(screen.getByTestId("expected-cash")).toHaveTextContent(money(6500));
   });
 
   it("FR-09: Esc cancels and returns focus to 'Reabrir dia'", async () => {
@@ -431,7 +465,7 @@ describe("FR-37: day totals per payment method (Fechamento page)", () => {
 
   it("FR-37: the section is not in the closing's keyboard path (CS-4)", async () => {
     await openPage();
-    // Troco → Contado → Enter: the links come after the form's button in document order.
+    // Saldo inicial → Contado → Enter: the links come after the form's button in document order.
     const button = within(screen.getByRole("form", { name: "Fechar o dia" })).getAllByRole(
       "button",
     );
@@ -471,5 +505,160 @@ describe("FR-37: day totals per payment method (Fechamento page)", () => {
     expect(
       screen.queryByRole("region", { name: "Total do dia por forma de pagamento" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("FR-35: the saved opening cash on Fechamento", () => {
+  it("FR-35: a saved value shows in reais, is used by RN-07 and is sent with the closing", async () => {
+    day = openDay({ openingCash: openingCash({ openingCashCents: 20000 }) });
+    await openPage();
+    // Focus starts on the saved value (CS-4: Saldo inicial → Contado → Enter).
+    expect(opening()).toHaveFocus();
+    expect(opening()).toHaveTextContent(money(20000));
+    // 200,00 + 40,00 − 45,00 − 30,00 = 165,00.
+    expect(screen.getByTestId("expected-cash")).toHaveTextContent(money(16500));
+
+    fireEvent.change(counted(), { target: { value: "165" } });
+    submit();
+    await waitFor(() =>
+      expect(posts.map((post) => post.body)).toEqual([
+        {
+          openingCashCents: 20000,
+          countedCashCents: 16500,
+          expectedCashCents: 16500,
+          note: null,
+        },
+      ]),
+    );
+    expect(puts).toEqual([]);
+  });
+
+  it("FR-35: Enter in the opening cash saves it and moves to the counted cash, without closing", async () => {
+    await openPage();
+    fireEvent.change(opening(), { target: { value: "200" } });
+    fireEvent.keyDown(opening(), { key: "Enter" });
+
+    await waitFor(() =>
+      expect(puts).toEqual([
+        { url: `/api/days/${TODAY}/opening-cash`, body: { openingCashCents: 20000 } },
+      ]),
+    );
+    await waitFor(() => expect(counted()).toHaveFocus());
+    expect(opening()).toHaveTextContent(money(20000));
+    expect(screen.getByTestId("expected-cash")).toHaveTextContent(money(16500));
+    expect(posts).toEqual([]);
+  });
+
+  it("FR-35: F2 on the saved value edits it again; the change is saved", async () => {
+    day = openDay({ openingCash: openingCash({ openingCashCents: 20000 }) });
+    await openPage();
+    fireEvent.keyDown(opening(), { key: "F2" });
+    expect(opening()).toHaveValue("200,00");
+    fireEvent.change(opening(), { target: { value: "180" } });
+    expect(screen.getByTestId("expected-cash")).toHaveTextContent(money(14500));
+    fireEvent.keyDown(opening(), { key: "Enter" });
+    await waitFor(() => expect(puts.map((put) => put.body)).toEqual([{ openingCashCents: 18000 }]));
+  });
+
+  it("FR-08: Enter while the opening cash is being saved closes only after the save, on the saved value", async () => {
+    let release = () => {};
+    putGate = new Promise((resolve) => (release = resolve));
+    await openPage();
+    fireEvent.change(opening(), { target: { value: "200" } });
+    fireEvent.blur(opening());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    fireEvent.change(counted(), { target: { value: "165" } });
+    submit();
+    expect(posts).toEqual([]);
+
+    release();
+    await waitFor(() =>
+      expect(posts.map((post) => post.body)).toEqual([
+        {
+          openingCashCents: 20000,
+          countedCashCents: 16500,
+          expectedCashCents: 16500,
+          note: null,
+        },
+      ]),
+    );
+  });
+
+  it("FR-35: warns when the saved value differs from the last closing's count", async () => {
+    day = openDay({ openingCash: openingCash({ openingCashCents: 20000 }) });
+    await openPage();
+    expect(
+      screen.getByText(
+        `Diferente do dinheiro contado no fechamento de 17/11/2026 (${money(12500)}).`,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("RN-14: on a closed day the opening cash is read-only", async () => {
+    day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
+    renderAt("/fechamento");
+    expect(await screen.findByTestId("opening-cash")).toHaveTextContent(money(12500));
+    expect(screen.getByText("Saldo inicial do caixa")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Saldo inicial do caixa (R$)" })).toBeNull();
+  });
+
+  it("FR-08: changing a saved value and closing while it saves sends the new value, not the old one", async () => {
+    day = openDay({ openingCash: openingCash({ openingCashCents: 10000 }) });
+    let release = () => {};
+    putGate = new Promise((resolve) => (release = resolve));
+    await openPage();
+    fireEvent.keyDown(opening(), { key: "F2" });
+    fireEvent.change(opening(), { target: { value: "150" } });
+    fireEvent.blur(opening());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    // 150,00 + 40,00 − 45,00 − 30,00 = 115,00.
+    fireEvent.change(counted(), { target: { value: "115" } });
+    submit();
+
+    release();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.body).toMatchObject({ openingCashCents: 15000, expectedCashCents: 11500 });
+  });
+
+  it("FR-08: when the opening cash save fails, the queued closing is not sent", async () => {
+    let release = () => {};
+    putGate = new Promise((resolve) => (release = resolve));
+    putError = { status: 500, body: { error: "Erro no servidor." } };
+    await openPage();
+    fireEvent.change(opening(), { target: { value: "200" } });
+    fireEvent.blur(opening());
+    await waitFor(() => expect(puts).toHaveLength(1));
+    fireEvent.change(counted(), { target: { value: "165" } });
+    submit();
+
+    release();
+    expect(await screen.findByText("Erro no servidor.")).toBeInTheDocument();
+    // Give a queued submit the chance to run: it must not.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(posts).toEqual([]);
+  });
+
+  it("FR-08: an opening-cash message goes away once the opening cash is fixed", async () => {
+    day = openDay({
+      openingCash: openingCash({ suggestedOpeningCashCents: null, suggestedFrom: null }),
+    });
+    await openPage();
+    fireEvent.change(counted(), { target: { value: "90" } });
+    submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Informe o saldo inicial do caixa.");
+    fireEvent.change(opening(), { target: { value: "125" } });
+    fireEvent.keyDown(opening(), { key: "Enter" });
+    await waitFor(() => expect(puts).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("FR-35: a refused save refreshes the day, so a day closed elsewhere turns read-only", async () => {
+    putError = { status: 409, body: { error: "Dia fechado.", code: "day_closed" } };
+    await openPage();
+    // Meanwhile the day was closed in another tab.
+    day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
+    fireEvent.change(opening(), { target: { value: "200" } });
+    fireEvent.keyDown(opening(), { key: "Enter" });
+    expect(await screen.findByText("Dia fechado")).toBeInTheDocument();
   });
 });

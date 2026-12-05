@@ -230,7 +230,7 @@ function summarySheet(report: DayReportResponse): SpreadsheetSheet {
   ];
   if (closing) {
     rows.push(
-      row("normal", [text("Troco inicial"), cents(closing.openingCashCents)]),
+      row("normal", [text("Saldo inicial do caixa"), cents(closing.openingCashCents)]),
       row("normal", [text("(+) Vendas em dinheiro"), cents(cash.cashSalesCents)]),
       row("normal", [text("(−) Despesas pagas do caixa"), cents(cash.tillExpensesCents)]),
       row("normal", [text("(−) Sangrias"), cents(cash.withdrawalsCents)]),

@@ -58,7 +58,7 @@ Do this when no sale of the new month has been made yet: after the last closing 
 | Done | Step | Date / who |
 |---|---|---|
 | [ ] | The owner registers the day's sales, expenses and sangrias in the system **and** in his Excel. | |
-| [ ] | First closing (Fechamento): "Troco inicial" is empty and the owner types it by hand (§9.5 item 3, FR-08). Value: R$ ________ | |
+| [ ] | First day: "Saldo inicial do caixa" (Vendas, top right, or Fechamento) is empty and the owner types it by hand (§9.5 item 3, FR-08). Value: R$ ________ | |
 | [ ] | After the closing: Configurações › Status do sistema › "Último backup" shows today, and the file is in `<OneDrive>\_backup-sistema\` and synced (cloud icon with a check). | |
 | [ ] | First line of [`conferencia.md`](conferencia.md) filled in. | |
 

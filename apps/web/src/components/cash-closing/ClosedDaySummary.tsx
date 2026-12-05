@@ -19,7 +19,7 @@ export function ClosedDaySummary({
   return (
     <Card className="max-w-xl">
       <CardContent className="p-4">
-        <CashLine label="Troco inicial" testId="opening-cash">
+        <CashLine label="Saldo inicial do caixa" testId="opening-cash">
           {formatCents(closing.openingCashCents)}
         </CashLine>
         <CashLine sign="+" label="Vendas em dinheiro (líquidas de estornos)" testId="cash-sales">
