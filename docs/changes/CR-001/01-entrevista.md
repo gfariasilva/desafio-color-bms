@@ -80,3 +80,21 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 **Q12. A dashboard for supplier categories?** ✅ (analysis default accepted)
 - **Now:** suppliers grouped by supplier category, with subtotals, inside the Fornecedores block of Relatório Mês – Despesas gerais (FR-21) and of the monthly .xlsx "Despesas gerais".
 - 🔮 **Later (Fase 3, spec §9.3):** a dashboard "Quanto gasto com cada tipo de fornecedor?".
+
+## Round 5: Subcategory details and initial lists (C4, C5)
+
+**Q13. Is the subcategory required?** ✅ (analysis default accepted)
+- **Optional.** Expenses without one are shown as "Sem subcategoria" (its own line in the reports).
+- In the expense form, the "Subcategoria" field comes after Categoria and is **skipped by the keyboard** when the chosen category has no active subcategories (NFR-05: Valor → Categoria → [Subcategoria] → Meio → Enter).
+- Changing an expense's category clears its subcategory.
+
+**Q14. Initial lists** ✅ / ❓
+- ✅ The release seeds only **"Limpeza" under "Despesas gerais (loja)"** (the owner's own example), by migration.
+- ✅ The **supplier categories** and the category of each of the 7 suppliers are entered with the owner in Cadastros at the **upgrade visit**; nothing is seeded.
+- ❓ OPEN (owner, at the upgrade visit): which supplier categories (e.g. Toners, Papelaria), and the category of Casa Forte, Nova Supri, Canal Verde, Jandaia, Kalunga, Suzano and Outros fornecedores.
+- ❓ OPEN (owner, at the upgrade visit): other subcategories he wants on day one, and under which categories.
+
+**Q15. Where the subcategory is shown** ✅ (analysis default accepted)
+- **Subtotals per subcategory** (plus "Sem subcategoria") under each Geral category in Relatório Mês – Despesas gerais (FR-21) and in the monthly .xlsx "Despesas gerais".
+- **A "Subcategoria" column** in: the day's expense list on Despesas, "Saídas do dia" on Relatório do Dia (FR-19), the daily .xlsx "Saídas" and the monthly "Lançamentos".
+- Invariant to test: Σ subcategories + "Sem subcategoria" = the category's total (RN-08 unchanged).
