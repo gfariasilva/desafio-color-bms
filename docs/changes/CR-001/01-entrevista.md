@@ -62,3 +62,21 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 - RN-16 (new): `reserva do dia = arredondar(max(líquido do dia, 0) × taxa do dia ÷ 100; 2)`, half-up; reserve of a period = Σ reserves of its days.
 - RN-10 (changed): `Saldo mensal = Entrada mensal (bruta) − Taxas do mês − Reserva para investimentos − Total geral de despesas`.
 - FR-19, FR-20, FR-23 (reserve lines), FR-24 (new saldo), FR-08 (rate on Fechamento), FR-33 (default rate) edited; a new FR for the reserve; §6.1 Dia gains the rate; §7.3 daily and monthly rows; migration stamps 3% on closed days and queues every monthly file.
+
+## Round 4: Supplier categories (C5) and subcategories (C4), which model
+
+**Q10. Supplier category: per supplier or per purchase?** ✅ (analysis default accepted)
+- **Per supplier**, as the owner asked: a "Categoria" column in the Fornecedores de materiais table (Cadastros › Categorias de despesa), choosing from the new list "Categorias de fornecedores" (new Cadastros page).
+- **Optional**: a supplier without one is shown under "Sem categoria".
+- Accepted consequences: a supplier with mixed products (Kalunga, "Outros fornecedores") goes in its main category; changing a supplier's category regroups its whole history in the reports, closed months included (as a rename does, FR-14). Final monthly files already written are not rewritten for it.
+- Only suppliers (group "Fornecedores de materiais") have a supplier category. Moving a supplier to the Geral group clears it (audited).
+- No link between supplier categories and the sale abas (Q-11, A-08 and §9.4 stay as they are).
+
+**Q11. Which categories have subcategories?** ✅ (analysis default accepted)
+- **Only the Geral group** (what was bought, e.g. "Despesas gerais (loja) › Limpeza"). Suppliers have no subcategories; they get only the supplier category (who sold it).
+- One level only. A subcategory belongs to exactly one category, its name is unique within that category (ignoring case and accents), and it cannot be moved to another category.
+- Moving a category with subcategories from Geral to Fornecedores: blocked while it has subcategories (to keep the rule above). To confirm in the spec.
+
+**Q12. A dashboard for supplier categories?** ✅ (analysis default accepted)
+- **Now:** suppliers grouped by supplier category, with subtotals, inside the Fornecedores block of Relatório Mês – Despesas gerais (FR-21) and of the monthly .xlsx "Despesas gerais".
+- 🔮 **Later (Fase 3, spec §9.3):** a dashboard "Quanto gasto com cada tipo de fornecedor?".
