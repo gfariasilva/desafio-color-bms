@@ -179,7 +179,7 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   description: "Descrição",
   paymentMeans: "Meio de pagamento",
   paidFromTill: "Pago do caixa",
-  openingCashCents: "Troco inicial",
+  openingCashCents: "Saldo inicial do caixa",
   cashSalesCents: "Vendas em dinheiro",
   tillExpensesCents: "Despesas pagas do caixa",
   withdrawalsCents: "Sangrias",

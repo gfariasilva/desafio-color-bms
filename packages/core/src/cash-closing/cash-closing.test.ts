@@ -150,9 +150,9 @@ describe("FR-08: closing input", () => {
   });
 
   it("FR-08: first day: the opening cash must be typed (no default)", () => {
-    expect(firstMessage({ countedCashCents: 100 })).toBe("Informe o troco inicial.");
+    expect(firstMessage({ countedCashCents: 100 })).toBe("Informe o saldo inicial do caixa.");
     expect(firstMessage({ openingCashCents: null, countedCashCents: 100 })).toBe(
-      "Informe o troco inicial.",
+      "Informe o saldo inicial do caixa.",
     );
   });
 
@@ -198,7 +198,7 @@ describe("FR-18: the closing in the audit log", () => {
     });
     expect(changes.map((change) => [change.label, change.after])).toEqual([
       ["Situação", "Fechado"],
-      ["Troco inicial", formatCents(20000)],
+      ["Saldo inicial do caixa", formatCents(20000)],
       ["Vendas em dinheiro", formatCents(50000)],
       ["Despesas pagas do caixa", formatCents(4500)],
       ["Sangrias", formatCents(30000)],

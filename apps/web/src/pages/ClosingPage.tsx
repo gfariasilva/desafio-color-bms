@@ -82,6 +82,19 @@ export function ClosingPage() {
     await refreshDayScreens();
   }
 
+  /**
+   * FR-35: saves the day's opening cash. The answer goes straight into the closing on screen,
+   * so RN-07 uses it at once; Vendas reads it from its own query, refreshed here.
+   */
+  async function saveOpeningCash(saveDate: string, cents: number) {
+    const saved = await api.cashClosing.saveOpeningCash(saveDate, cents);
+    queryClient.setQueryData<DayCashClosingResponse>(
+      [...QUERY_KEYS.cashClosingDay, saveDate],
+      (current) => (current ? { ...current, openingCash: saved } : current),
+    );
+    queryClient.setQueryData([...QUERY_KEYS.openingCashDay, saveDate], saved);
+  }
+
   async function reopen(reopenDate: string, input: ReopenDayInput) {
     let reopened: DayCashClosingResponse;
     try {
@@ -178,12 +191,14 @@ export function ClosingPage() {
         ) : data?.blocked ? (
           <p className="text-sm text-muted-foreground">{data.blocked}</p>
         ) : data ? (
-          // FR-37: the totals come after the form, so Troco → Contado → Enter is unchanged.
+          // FR-37: the totals come after the form, so Saldo inicial → Contado → Enter is
+          // unchanged.
           <div className="flex flex-wrap items-start gap-4">
             <CashClosingForm
               key={data.date}
               day={data}
               onClose={(input) => close(data.date, input)}
+              onSaveOpeningCash={(cents) => saveOpeningCash(data.date, cents)}
             />
             <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed={false} />
           </div>

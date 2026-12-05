@@ -86,5 +86,5 @@ Not automatable here. Do it once on a clean VM and once on the shop PC, and note
 - [ ] From another PC on the network, `http://<shop-PC-IP>:3210` does not open (NFR-08).
 - [ ] `atualizar.cmd` with a newer zip: data kept, `data\backups\` (or `data-treino\backups\`) has a pre-migration backup if there were migrations, and Início shows the new version.
 - [ ] Task Manager → end the `node.exe` that runs `main.js`: within a few seconds Início answers again, and the log has `Server stopped …; restarting`.
-- [ ] Go-live reset: Início without TREINO, empty lists (only the seeds), and the first closing's "Troco inicial" is empty (FR-08).
+- [ ] Go-live reset: Início without TREINO, empty lists (only the seeds), and the first day's "Saldo inicial do caixa" is empty (FR-08, FR-35).
 - [ ] Manual restore tested (NFR-07, [`restaurar-backup.md`](restaurar-backup.md)).

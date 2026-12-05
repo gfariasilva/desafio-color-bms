@@ -1,9 +1,8 @@
 import { z } from "zod";
 import { INVALID_BODY } from "../catalog/categories";
-import { formatCents } from "../format/currency";
-import { MAX_SALE_CENTS } from "../format/money-input";
 import { civilDateSchema } from "../payments/card-fees";
 import { dayPaymentTotalsSchema } from "./day-payment-totals";
+import { cashAmountSchema, dayOpeningCashSchema, OPENING_CASH_TEXTS } from "./opening-cash";
 
 /**
  * FR-08: the cash closing ("fechamento de caixa") of a day: the owner counts the cash in the
@@ -27,23 +26,17 @@ export type DayStatus = (typeof DAY_STATUSES)[number];
 
 export const DAY_STATUS_LABELS: Record<DayStatus, string> = { open: "Aberto", closed: "Fechado" };
 
-/** An amount of cash in the till: integer cents, from R$ 0,00 to R$ 999.999,99. */
-function cashAmountSchema(requiredMessage: string) {
-  return z
-    .number({ message: requiredMessage })
-    .int("Valor inválido.")
-    .min(0, "O valor não pode ser negativo.")
-    .max(MAX_SALE_CENTS, `O valor máximo é ${formatCents(MAX_SALE_CENTS)}.`);
-}
-
 /**
  * Body of POST /api/days/:date/close. The client sends only what the owner typed; the server
  * computes the expected cash and the difference itself (RN-07).
  */
 export const closeDayInputSchema = z.object(
   {
-    /** Troco inicial: pre-filled from the last count (A-12), required on the first day. */
-    openingCashCents: cashAmountSchema("Informe o troco inicial."),
+    /**
+     * Saldo inicial do caixa (FR-35): the day's saved value, or the suggestion (A-12) the owner
+     * confirms by closing. When a value is saved, it must be this one (409 CASH_CHANGED_CODE).
+     */
+    openingCashCents: cashAmountSchema(OPENING_CASH_TEXTS.required),
     /** Dinheiro contado. */
     countedCashCents: cashAmountSchema("Informe o dinheiro contado."),
     /**
@@ -101,12 +94,10 @@ export const dayCashClosingResponseSchema = z.object({
    */
   reopenBlocked: z.string().nullable(),
   /**
-   * A-12: the counted cash of the latest closing before this date; null on the first day.
-   * On a reopened day (FR-09): the opening cash it was closed with.
+   * FR-35: the saved opening cash ("saldo inicial do caixa") and the A-12 suggestion, the same
+   * object as GET /api/days/:date/opening-cash. A reopened day keeps its value as saved.
    */
-  suggestedOpeningCashCents: z.number().int().nullable(),
-  /** The date of that closing (the date itself on a reopened day). */
-  suggestedFrom: z.string().nullable(),
+  openingCash: dayOpeningCashSchema,
   /** RN-07 terms, computed from the day's records. */
   cashSalesCents: z.number().int(),
   tillExpensesCents: z.number().int(),

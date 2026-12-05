@@ -17,6 +17,8 @@ Sem nada pendente, aparece **Tudo em dia**. Os **Atalhos** abaixo levam a **Regi
 
 ## Venda (Alt+2)
 
+**De manhã, uma vez:** no canto superior direito, **Saldo inicial do caixa** é o dinheiro que já está na gaveta ao abrir a loja. Vem sugerido com o dinheiro contado no último fechamento ("sugerido do fechamento de dd/mm"), mas **ainda não está salvo**. Confira, digite o valor certo se for outro e tecle **Enter**: ele fica salvo e aparece como **R$ 150,00**. Para mudar, clique no valor (ou tecle **F2**). O mesmo valor aparece no Fechamento. Para chegar no campo pelo teclado: **Shift+Tab** a partir do Valor, passando pela Data.
+
 1. Digite o **valor** (ex.: `25,50`).
 2. **Tab** → **Aba**: tecle o **número** que aparece ao lado (1–9) ou as primeiras letras do nome.
 3. **Tab** → **Forma de pagamento**: número ou letras.
@@ -55,7 +57,7 @@ Dinheiro **retirado** da gaveta que **não é despesa** (ex.: levar para o banco
 ## Fechar o dia (Alt+5)
 
 1. Conte o dinheiro da gaveta.
-2. **Troco inicial**: já vem preenchido com o dinheiro contado no último fechamento; confira. (No **primeiro dia** de uso, digite à mão.)
+2. **Saldo inicial do caixa**: é o valor salvo em Vendas de manhã. Se não foi salvo, vem sugerido com o dinheiro contado no último fechamento; confira (tecle **Enter** para salvar, ou siga com **Tab**: o fechamento grava o valor). Para mudar um valor salvo, tecle **F2**. (No **primeiro dia** de uso, digite à mão.) Se aparecer o aviso **"Diferente do dinheiro contado no fechamento de …"**, confira: o valor salvo não bate com a última contagem (por exemplo, um dia anterior foi reaberto e fechado de novo).
 3. Ao lado, em **Total do dia por forma de pagamento**, confira cada forma (e cada maquininha) com o aplicativo da PagSeguro, do Mercado Pago ou do banco. Se uma não bater, clique em **Ver relatório do dia** para achar a venda errada e em **Corrigir vendas** para corrigi-la (abre Vendas no mesmo dia). Um estorno conta no dia em que foi registrado, então pode não aparecer no mesmo dia no aplicativo da maquininha. Num dia já fechado, o botão vira **Ver vendas**: para corrigir, reabra o dia primeiro.
 4. Digite o **Dinheiro contado** → **Enter**.
 5. Se aparecer **diferença**: confira a contagem. Se estiver certa, escreva uma **observação** (ex.: "troco dado a mais") e tecle **Enter** de novo ("Fechar mesmo assim").

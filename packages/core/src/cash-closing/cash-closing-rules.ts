@@ -10,7 +10,7 @@ import type { CivilDate } from "../time/civil-date";
 
 /** The terms of RN-07, all in integer cents. */
 export interface ExpectedCashTerms {
-  /** Troco inicial: cash already in the till when the day started (A-12). */
+  /** Saldo inicial do caixa: cash in the till when the day started, saved during the day (FR-35). */
   openingCashCents: number;
   /** Σ sales in Dinheiro of the day; cash refunds are already negative. */
   cashSalesCents: number;
@@ -21,7 +21,7 @@ export interface ExpectedCashTerms {
 }
 
 /**
- * RN-07: Dinheiro esperado = Troco inicial + Σ vendas em Dinheiro − Σ despesas pagas do
+ * RN-07: Dinheiro esperado = Saldo inicial do caixa + Σ vendas em Dinheiro − Σ despesas pagas do
  * caixa − Σ sangrias. It may be negative (more cash out than in); it is never clamped.
  */
 export function expectedCashCents(terms: ExpectedCashTerms): number {

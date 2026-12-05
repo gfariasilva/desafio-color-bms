@@ -60,7 +60,7 @@ describe("FR-18: the reopening in the audit log", () => {
     );
     expect(changes.map((change) => [change.label, change.before, change.after])).toEqual([
       ["Situação", "Fechado", "Aberto"],
-      ["Troco inicial", formatCents(10000), null],
+      ["Saldo inicial do caixa", formatCents(10000), null],
       ["Dinheiro contado", formatCents(12000), null],
       ["Observação", "faltou troco", null],
     ]);

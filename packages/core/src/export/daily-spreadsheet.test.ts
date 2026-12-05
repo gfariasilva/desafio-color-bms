@@ -327,7 +327,7 @@ describe("FR-28: the daily spreadsheet layout (spec §7.3)", () => {
     expect(centsOf(row(resumo, "Total do dia"))).toEqual([
       3500, 0, 3500, -4000, -80, -3920, 15000, 569, 14431, 14500, 489, 14011,
     ]);
-    expect(centsOf(row(resumo, "Troco inicial"))).toEqual([30000]);
+    expect(centsOf(row(resumo, "Saldo inicial do caixa"))).toEqual([30000]);
     expect(centsOf(row(resumo, "(+) Vendas em dinheiro"))).toEqual([3500]);
     expect(centsOf(row(resumo, "(−) Despesas pagas do caixa"))).toEqual([1850]);
     expect(centsOf(row(resumo, "(−) Sangrias"))).toEqual([20000]);

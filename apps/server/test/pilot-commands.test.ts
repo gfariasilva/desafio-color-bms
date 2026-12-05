@@ -362,7 +362,7 @@ describe("#26: go-live reset (iniciar-uso-real.cmd)", () => {
       await app.close();
       expect(response.statusCode).toBe(200);
       const view = dayCashClosingResponseSchema.parse(response.json());
-      expect(view.suggestedOpeningCashCents).toBeNull();
+      expect(view.openingCash.suggestedOpeningCashCents).toBeNull();
       const sales = connection.sqlite.prepare("select count(*) as n from sales").get();
       expect(sales).toEqual({ n: 0 });
       const tabs = connection.sqlite.prepare("select count(*) as n from sale_categories").get() as {

@@ -3,8 +3,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  formatCents,
   summarizeDaySales,
   type CardFee,
+  type DayOpeningCash,
   type CardMachine,
   type PaymentMethod,
   type Sale,
@@ -106,13 +108,31 @@ const posts: unknown[] = [];
 const refundPosts: { url: string; body: unknown }[] = [];
 const patches: { url: string; body: unknown }[] = [];
 const deletes: string[] = [];
+/** FR-35: the saved opening cash per date (absent: nothing saved). */
+let openingCashSaved: Record<string, number>;
+let openingCashReadOnly: string | null;
+const openingCashPuts: { url: string; body: unknown }[] = [];
 const fetchMock = vi.fn<typeof fetch>();
+
+/** FR-35: GET/PUT /api/days/:date/opening-cash as the server answers it. */
+function openingCashOf(date: string): DayOpeningCash {
+  return {
+    date,
+    openingCashCents: openingCashSaved[date] ?? null,
+    suggestedOpeningCashCents: 15000,
+    suggestedFrom: "2026-11-17",
+    readOnly: openingCashReadOnly,
+  };
+}
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
   posts.length = 0;
   refundPosts.length = 0;
+  openingCashSaved = {};
+  openingCashReadOnly = null;
+  openingCashPuts.length = 0;
   refundResponse = () =>
     json(
       sale({
@@ -136,6 +156,16 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input);
+    const opening = /^\/api\/days\/([\d-]+)\/opening-cash/.exec(url);
+    if (opening) {
+      const date = opening[1]!;
+      if (init?.method === "PUT") {
+        const body = JSON.parse(String(init.body)) as { openingCashCents: number };
+        openingCashPuts.push({ url, body });
+        openingCashSaved[date] = body.openingCashCents;
+      }
+      return json(openingCashOf(date));
+    }
     if (init?.method === "POST" && url.endsWith("/refunds")) {
       refundPosts.push({ url, body: JSON.parse(String(init.body)) });
       return refundResponse();
@@ -768,5 +798,53 @@ describe("Vendas: open on a linked date (FR-37)", () => {
     renderAt("/vendas?data=16/11/2026");
     await screen.findByRole("radio", { name: /Toner/ });
     await waitFor(() => expect(screen.getByLabelText("Data")).toHaveValue(TODAY));
+  });
+});
+
+describe("Vendas: saldo inicial do caixa (FR-35)", () => {
+  const LABEL = "Saldo inicial do caixa (R$)";
+  const money = (cents: number) => formatCents(cents).replace(/\s/g, " ");
+
+  it("FR-35: shows the last count as a suggestion, not saved, and never takes the focus from Valor (CS-2)", async () => {
+    await openPage();
+    const field = await screen.findByLabelText(LABEL);
+    expect(field).toHaveValue("150,00");
+    expect(screen.getByText("sugerido do fechamento de 17/11")).toBeInTheDocument();
+    expect(value()).toHaveFocus();
+    expect(openingCashPuts).toEqual([]);
+  });
+
+  it("FR-35: R$ 200,00 + Enter saves it for the date shown, shows it in reais and returns to Valor", async () => {
+    await openPage();
+    const field = await screen.findByLabelText(LABEL);
+    field.focus();
+    fireEvent.change(field, { target: { value: "200" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+
+    await waitFor(() =>
+      expect(openingCashPuts).toEqual([
+        { url: `/api/days/${TODAY}/opening-cash`, body: { openingCashCents: 20000 } },
+      ]),
+    );
+    expect(await screen.findByRole("button", { name: LABEL })).toHaveTextContent(money(20000));
+    expect(value()).toHaveFocus();
+    // Enter in the field never submits the sale form.
+    expect(posts).toEqual([]);
+  });
+
+  it("FR-35: follows the date shown", async () => {
+    openingCashSaved = { "2026-11-10": 9000 };
+    await openPage();
+    fireEvent.change(screen.getByLabelText("Data"), { target: { value: "2026-11-10" } });
+    expect(await screen.findByRole("button", { name: LABEL })).toHaveTextContent(money(9000));
+  });
+
+  it("RN-14: on a closed day the saldo inicial is read-only", async () => {
+    openingCashSaved = { [TODAY]: 12500 };
+    openingCashReadOnly = "Dia 18/11/2026 fechado: o saldo inicial do caixa não pode ser alterado.";
+    await openPage();
+    expect(await screen.findByLabelText(LABEL)).toHaveValue(formatCents(12500));
+    expect(screen.getByLabelText(LABEL)).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: LABEL })).not.toBeInTheDocument();
   });
 });

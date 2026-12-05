@@ -1896,7 +1896,7 @@ The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [in
 | Done | # | Item | Requirements | Depends on |
 |---|---|---|---|---|
 | [x] | [#29](#29--day-totals-per-payment-method-on-the-closing-screen) | Day totals per payment method on the closing screen | FR-37, FR-08; RN-05 | #9, #15 |
-| [ ] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
+| [x] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
 | [ ] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
 | [ ] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
 | [ ] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
@@ -2101,6 +2101,15 @@ Regras:
   **Quando** o proprietário confirma o fechamento
   **Então** o sistema bloqueia e pede para conferir os valores de novo: o fechamento nunca grava um dinheiro esperado que não foi exibido.
 - A ordem do teclado continua: saldo inicial do caixa → dinheiro contado → Enter (CS-4).
+
+**Done notes (follow-ups)**
+
+- **Core** (`packages/core/src/cash-closing/opening-cash.ts`): `openingCashBlock()` (RN-15 future → RN-14 closed month → closed day), `openingCashMismatch()` (the Fechamento hint), `openingCashSuggestionLabel()` ("sugerido do fechamento de dd/mm"), `saveOpeningCashInputSchema` and `dayOpeningCashSchema` (`{ date, openingCashCents, suggestedOpeningCashCents, suggestedFrom, readOnly }`). `dayCashClosingResponseSchema` now carries that object as `openingCash` instead of the flat `suggestedOpeningCashCents` / `suggestedFrom`, so both screens pass the same object to the same field. `cashAmountSchema` moved there (shared with the closing).
+- **Server:** `GET` and `PUT /api/days/:date/opening-cash` in the cash-closing module. The suggestion is now always the last count **before** the date (the "reopened day suggests itself" case is gone: the row's value is the saved value). A closing whose `openingCashCents` differs from a saved value is refused with 409 `cash_changed`; with nothing saved, the closing stores the value it was sent (the owner confirmed the suggestion by closing). A-15 needed no code change (`MOVEMENT_DATES_SQL` never reads `days`); tests lock it for the closing, the Início alert and the month closing.
+- **Web:** `OpeningCashField` (Enter saves and moves on; blur saves only a typed value; the saved value is a button, F2/click/Enter edits; closed day: read-only input). Vendas: in the new `PageHeader` `actions` slot, keyed by date, Enter → focus back to Valor. Fechamento: Enter → focus to Dinheiro contado; a close while the save runs waits for it. Query key `["cashClosing", "openingCash", date]`, so closing/reopening refreshes Vendas.
+- **Renamed** "Troco inicial" → "Saldo inicial do caixa": closing screens, day report text, daily .xlsx "Resumo do dia", audit label, the pilot go-live message ("No primeiro dia, informe o saldo inicial do caixa à mão."), `guia-rapido.md`, `treinamento.md`, `go-live-checklist.md`, `install.md`.
+- **Decision (owner-approved):** leaving the field saves only an **edited** value; an untouched suggestion is saved by Enter or stored by the closing itself.
+- Follow-up for **#33**: the investment rate of the day goes in the same `days` row (open rows from this item already exist).
 
 **Business rules** _(verbatim from spec §5)_
 
