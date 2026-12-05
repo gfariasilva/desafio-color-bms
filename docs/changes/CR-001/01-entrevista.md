@@ -98,3 +98,19 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 - **Subtotals per subcategory** (plus "Sem subcategoria") under each Geral category in Relatório Mês – Despesas gerais (FR-21) and in the monthly .xlsx "Despesas gerais".
 - **A "Subcategoria" column** in: the day's expense list on Despesas, "Saídas do dia" on Relatório do Dia (FR-19), the daily .xlsx "Saídas" and the monthly "Lançamentos".
 - Invariant to test: Σ subcategories + "Sem subcategoria" = the category's total (RN-08 unchanged).
+
+## Round 6: Totals per payment method on Fechamento (C3)
+
+**Q16. Per method or per method × machine?** ✅ (analysis default accepted)
+- **One line per payment method**: every active method, also at R$ 0,00, plus inactive methods with sales that day (the FR-19 rule).
+- Under each method that uses a machine: **one sub-line per machine**, plus "sem maquininha" for sales of that method without one (e.g. PIX straight to the bank).
+- So each line can be compared with one machine app (PagSeguro, Mercado Pago) or with the bank app.
+
+**Q17. Display only, or typed amounts?** ✅ (analysis default accepted)
+- **Display only.** Nothing is typed, stored, audited or exported; no difference per method. The closing keyboard flow and CS-4 (≤ 3 min) are unchanged.
+
+**Q18. Values, closed days and links** ✅ (analysis default accepted)
+- **Gross** as the main value, with fee and net beside it; refunds included (negative rows, RN-05). Computed with the same core function as Relatório do Dia (`buildDayMatrix`), so both screens always agree (FR-19).
+- **Closed day:** the same lines in the closed-day summary (computed, never stored, §6.3).
+- **Links:** "Ver relatório do dia" (`/relatorios/dia?data=…`) and "Corrigir vendas" (`/vendas?data=…`). **Vendas must accept `?data=`** (new; today only Fechamento and Relatório do Dia do).
+- Note to show on the screen: a refund counts on the day it is registered, which may differ from the machine's report.
