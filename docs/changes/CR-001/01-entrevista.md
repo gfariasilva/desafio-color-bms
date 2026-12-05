@@ -114,3 +114,24 @@ Legend: ✅ decided · ❓ OPEN QUESTION (ask the owner) · ⚠️ conflict, to 
 - **Closed day:** the same lines in the closed-day summary (computed, never stored, §6.3).
 - **Links:** "Ver relatório do dia" (`/relatorios/dia?data=…`) and "Corrigir vendas" (`/vendas?data=…`). **Vendas must accept `?data=`** (new; today only Fechamento and Relatório do Dia do).
 - Note to show on the screen: a refund counts on the day it is registered, which may differ from the machine's report.
+
+## Round 7: Opening cash on Vendas (C1)
+
+**Q19. Which day the Vendas field belongs to** ✅ (analysis default accepted)
+- The field follows the **date shown on Vendas**; read-only on a closed day (RN-14); a future date is impossible (RN-15).
+- It sits at the **top right** of Vendas and never takes the focus from Valor (CS-2 ≤ 10 s per sale).
+- Out of scope: a live "dinheiro esperado agora" on Vendas.
+
+**Q20. Suggestion vs automatic save** ✅ (analysis default accepted)
+- With nothing saved, the field shows the A-12 suggestion (the counted cash of the last closing), marked **"sugerido do fechamento de dd/mm"**. It is **not** saved until the owner confirms it.
+- It is **saved on Enter or when the field is left**, on Vendas and on Fechamento alike (one value per day, `days.opening_cash_cents`). Each change writes an audit row (entity `day`, action `update`); a save that changes nothing writes none.
+- A saved value is **never overwritten** by a later closing or reopening of an earlier day. When it differs from the previous closing's counted cash, Fechamento shows a hint (no alert on Início).
+- A saved value alone is not movement (A-15): such a day does not need a closing.
+- The closing must use the saved value; a stale Fechamento form must not overwrite a newer value typed on Vendas (extend the `cash_changed` check).
+
+**Q21. Name** ✅ (analysis default accepted)
+- **"Saldo inicial do caixa"** on every screen, in the owner guide and in the .xlsx files written from now on. The glossary keeps "Troco inicial" as a synonym. Old files are not rewritten.
+
+**Extra (user): display after saving** ✅
+- Once saved, the value is **shown as money** on both screens (Vendas and Fechamento), e.g. **R$ 150,00**, not as raw input text; changing it goes back to the input (click, or Enter/F2 on the focused value).
+- The format is the system's pt-BR money format, `formatCents()` (**R$ 1.234,56**: dot for thousands, comma for decimals, NFR-05), not "R$ XX.YY" with a decimal point as written in the request.
