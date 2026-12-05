@@ -144,7 +144,7 @@ function notFound(kind: PaymentListKind): BusinessError {
 
 /** FR-15: the list in display order; `active: true` is what the sale form offers. */
 export function listPaymentItems<K extends PaymentListKind>(
-  db: AppDatabase,
+  db: AppDatabase | Tx,
   kind: K,
   active?: boolean,
 ): PaymentListItem<K>[] {

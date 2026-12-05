@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { ExpenseCategory } from "@color-bms/core";
-import { chars, expect, pressKeys, test, type Catalog } from "./fixtures";
+import { chars, createFee, expect, pressKeys, test, type Catalog } from "./fixtures";
 
 /**
  * FR-08 (cash closing) in the real built app, keyboard only after the page loads (ADR 0002,
@@ -207,4 +207,95 @@ test("FR-09: reopen a closed day with a reason, keyboard only, and close it agai
 
   await expect(daySection(page).getByRole("status")).toHaveText("Dia 22/09/2026 fechado.");
   await expect(page.getByTestId("counted-cash")).toHaveText("R$ 35,00");
+});
+
+test("FR-37: totals per payment method and machine on Fechamento; Corrigir vendas opens the same date", async ({
+  page,
+  api,
+  catalog,
+}) => {
+  const date = "2026-09-25";
+  const debit = catalog.method("Cartão de débito");
+  const debitFee = { paymentMethodId: debit, installmentsFrom: 1, installmentsTo: 1 };
+  await createFee(api, {
+    ...debitFee,
+    cardMachineId: catalog.machine("PagSeguro"),
+    ratePpm: 19900,
+    validFrom: "2026-01-01",
+  });
+  await createFee(api, {
+    ...debitFee,
+    cardMachineId: catalog.machine("Mercado Pago"),
+    ratePpm: 20000,
+    validFrom: "2026-01-01",
+  });
+  // The spec's example: debit R$ 100,00 on PagSeguro and R$ 50,00 on Mercado Pago.
+  await post(api, "/api/sales", {
+    date,
+    saleCategoryId: catalog.tab("Toner"),
+    paymentMethodId: debit,
+    cardMachineId: catalog.machine("PagSeguro"),
+    grossCents: 10000,
+  });
+  await post(api, "/api/sales", {
+    date,
+    saleCategoryId: catalog.tab("Papelaria"),
+    paymentMethodId: debit,
+    cardMachineId: catalog.machine("Mercado Pago"),
+    grossCents: 5000,
+  });
+  // PIX straight to the bank: the "Sem maquininha" sub-line.
+  await post(api, "/api/sales", {
+    date,
+    saleCategoryId: catalog.tab("Toner"),
+    paymentMethodId: catalog.method("PIX/Depósito"),
+    grossCents: 800,
+  });
+  await cashSale(api, catalog, date, 2500);
+
+  await page.goto(`/fechamento?data=${date}`);
+  // CS-4: the closing's keyboard path is unchanged: focus starts on Troco inicial.
+  await expect(page.getByLabel("Troco inicial (R$)")).toBeFocused();
+
+  const totals = page.getByRole("region", { name: "Total do dia por forma de pagamento" });
+  const row = (name: string) =>
+    totals.getByRole("row").filter({ has: page.getByRole("rowheader", { name, exact: true }) });
+  await expect(row("Cartão de débito")).toContainText("R$ 150,00");
+  // RN-03: 1,99% of R$ 100,00 + 2,00% of R$ 50,00 = R$ 2,99; net R$ 147,01.
+  await expect(row("Cartão de débito")).toContainText("R$ 2,99");
+  await expect(row("Cartão de débito")).toContainText("R$ 147,01");
+  await expect(row("Cartão de débito · PagSeguro")).toContainText("R$ 100,00");
+  await expect(row("Cartão de débito · Mercado Pago")).toContainText("R$ 50,00");
+  await expect(row("PIX/Depósito · Sem maquininha")).toContainText("R$ 8,00");
+  await expect(row("Dinheiro")).toContainText("R$ 25,00");
+  await expect(row("Cartão de crédito")).toContainText("R$ 0,00");
+  await expect(row("Total do dia")).toContainText("R$ 183,00");
+  await expect(
+    totals.getByText("Um estorno conta no dia em que é registrado", { exact: false }),
+  ).toBeVisible();
+  await expect(totals.getByRole("link", { name: "Ver relatório do dia" })).toHaveAttribute(
+    "href",
+    `/relatorios/dia?data=${date}`,
+  );
+
+  // FR-19: the day report shows the same total per method (the matrix footer).
+  await page.goto(`/relatorios/dia?data=${date}`);
+  await expect(page.getByTestId("day-total-gross")).toHaveText("R$ 183,00");
+
+  // Keyboard only: from the closing, Tab reaches "Corrigir vendas" after the form; Enter
+  // opens Vendas on the same date.
+  await page.goto(`/fechamento?data=${date}`);
+  await expect(page.getByLabel("Troco inicial (R$)")).toBeFocused();
+  const fix = totals.getByRole("link", { name: "Corrigir vendas" });
+  for (let presses = 0; presses < 12; presses++) {
+    if (await fix.evaluate((link) => link === document.activeElement)) break;
+    await page.keyboard.press("Tab");
+  }
+  await expect(fix).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Vendas" })).toBeVisible();
+  await expect(page.getByLabel("Data")).toHaveValue(date);
+  await expect(page.getByLabel("Valor (R$)")).toBeFocused();
+  await expect(page.getByText("Mercado Pago").first()).toBeVisible();
 });

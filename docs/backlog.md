@@ -3,7 +3,8 @@
 Ordered backlog for the MVP (spec §9.1). Each item is one small PR / GitHub issue. Items are **implemented in milestone order** (below), which puts the owner's daily routine first: the pilot replaces his **daily** spreadsheet (sales + cash closing) before the monthly features are built.
 
 - Implement an item with `/feature #n` (or `/feature FR-xx`). Item numbers are stable IDs; the milestone order is the implementation order.
-- **Acceptance criteria, business rules and other spec excerpts are copied verbatim from [`docs/spec.md`](spec.md)** (pt-BR). If the spec changes, the spec wins. Scope and notes are in English. Items #25–#27 are not in the spec; their acceptance criteria are defined here.
+- **Acceptance criteria, business rules and other spec excerpts are copied verbatim from [`docs/spec.md`](spec.md)** (pt-BR). If the spec changes, the spec wins. Scope and notes are in English. Items #25–#27 and #34 are not in the spec; their acceptance criteria are defined here.
+- Items #1–#28 quote spec **1.0**. Spec **1.1** (CR-001) changed some of those sections (e.g. FR-08, FR-19 to FR-24, RN-07, RN-10); the [Release 0.7 (CR-001)](#11-release-07-cr-001) items #29–#34 quote 1.1.
 - Mark an item done in the index (`[x]`) in the PR that completes it.
 - Questions to take to the owner: [`docs/pilot/owner-questions.md`](pilot/owner-questions.md).
 
@@ -25,6 +26,7 @@ Ordered backlog for the MVP (spec §9.1). Each item is one small PR / GitHub iss
 | **M4 Drop the daily Excel** | #20, #21, #11, #12, #13 | Daily .xlsx in OneDrive and fixed expenses (incl. bills paid from the till). **Deadline: end of the 2-week parallel period.** | CS-3 held for 2 weeks and daily .xlsx files arrive in OneDrive → the owner stops his daily Excel. |
 | **M5 First month end** | #14, #16, #17, #28, #22 | Month closing, month reports, monthly .xlsx and full backup/restore. **Deadline: end of the first pilot month.** | Month 1 closed in the system and matching the owner's monthly spreadsheet. |
 | **M6 The rest of the MVP** | #18, #19, #23, #24 | Dashboards, all home alerts and the proper Windows installer. | MVP complete (spec §9.1); restore tested with the installer (NFR-07). |
+| **R0.7 Release 0.7 (CR-001)** | #29, #30, #31, #32, #33, #34 | The owner's change request: totals per payment method and the saved opening cash on the closing, expense subcategories, supplier categories, the investment reserve. See [Release 0.7 (CR-001)](#11-release-07-cr-001). | 0.7.0 installed on the shop PC and one closed month checked with the owner (#34). |
 
 **Timeline after go-live.** M4 and M5 have deadlines once the pilot starts: M4 before the 2-week parallel period ends, M5 before the first pilot month ends. If either slips, the fallback is to **extend the parallel period**: the owner keeps his Excel until the missing item ships. No data is lost, because the system is already the record of every day since go-live.
 
@@ -1880,3 +1882,762 @@ Gera ou atualiza `Mensal AAAA-MM.xlsx` cada vez que um dia do mês é fechado, e
 - Moeda: R$ #.##0,00.
 - Datas: dd/mm/aaaa.
 - Os valores são gravados como **números**, não texto, para que somas manuais no Excel funcionem.
+
+---
+
+## 11. Release 0.7 (CR-001)
+
+The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [interview](changes/CR-001/01-entrevista.md)), specified in spec **1.1** (§9.6, §12). Built in the order below, one item per PR, and installed on the shop PC **together** as release **0.7.0** in one upgrade visit (#34).
+
+- Acceptance criteria and business rules are copied verbatim from spec 1.1. #34's own criteria are defined here.
+- **Compatibility rule for every item:** migrations are **additive** (new tables, nullable columns, data stamps); no committed migration is edited and no existing row is rewritten except where an item says so. The pre-migration backup (#25) runs before them on the shop PC. A v0.6.0 backup restored on 0.7.0 is migrated on open (FR-32); a 0.7.0 backup cannot be restored on 0.6.0 (the installer refuses downgrades, #24).
+- **Upgrade on the shop PC:** each item lists what the upgrade visit (#34) must do or check for it.
+
+| Done | # | Item | Requirements | Depends on |
+|---|---|---|---|---|
+| [x] | [#29](#29--day-totals-per-payment-method-on-the-closing-screen) | Day totals per payment method on the closing screen | FR-37, FR-08; RN-05 | #9, #15 |
+| [ ] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
+| [ ] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
+| [ ] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
+| [ ] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
+| [ ] | [#34](#34--release-070-and-the-upgrade-on-the-shop-pc) | Release 0.7.0 and the upgrade on the shop PC | spec §9.6 | #29–#33, #24 |
+
+### #29 — Day totals per payment method on the closing screen
+
+**Milestone:** R0.7 · **Requirements:** FR-37, FR-08; RN-05
+**Depends on:** #9, #15 · **Labels:** `caixa`, `cr-001`
+
+**Goal:** Before closing the day, the owner checks each payment method's total (and each machine's) against the PagSeguro, Mercado Pago and bank apps, and jumps to the day report or to Vendas when one does not match.
+
+**Scope**
+
+- Core: day totals per payment method with a sub-line per card machine and "sem maquininha" (RN-05), built from the same rows and rules as `buildDayMatrix` (FR-19): active methods even at R$ 0,00, inactive methods with sales that day, display order; refunds included.
+- `GET /api/days/:date/cash-closing` gains the per-method totals (open and closed days).
+- Fechamento: a read-only section with gross (main), fee and net per line; the note about refunds counting on the day they are registered; the links "Ver relatório do dia" (`/relatorios/dia?data=…`) and "Corrigir vendas" (`/vendas?data=…`). Also in the closed-day summary.
+- Vendas reads `?data=YYYY-MM-DD` and opens on that date (the RN-15 "follow today" effect must keep a linked date).
+
+**Out of scope**
+
+- Typing the amount reported by each machine, or storing a difference per method (A-24).
+
+**Technical notes**
+
+- Test that the method totals equal the day report's `methodTotals` for the same date (FR-37 / FR-19), and that the machine sub-lines add up to their method.
+- The section is outside the closing's tab order: Troco → Contado → Enter does not change (CS-4).
+
+**Migration and compatibility**
+
+- No migration, no audit rows (display only). Old closed days show the section computed from their sales.
+
+**Upgrade on the shop PC (#34)**
+
+- Show the owner the new check step; update the "Fechar o dia" section of `docs/pilot/guia-rapido.md`.
+
+**Acceptance criteria** _(verbatim from spec §4)_
+
+#### FR-37: Total do dia por forma de pagamento no fechamento
+*Novo na versão 1.1 (CR-001).* Para conferir as vendas com os aplicativos das maquininhas e do banco antes de fechar o dia, o Fechamento mostra:
+- uma linha por **forma de pagamento**: todas as formas ativas, mesmo com R$ 0,00, e as inativas com vendas no dia;
+- para as formas que usam maquininha, uma sublinha por **maquininha**, e "sem maquininha" para as vendas dessa forma sem maquininha (ex.: PIX direto na conta);
+- em cada linha, o **bruto** em destaque, com a taxa e o líquido ao lado, já com os estornos do dia (RN-05);
+- os atalhos **"Ver relatório do dia"** (FR-19) e **"Corrigir vendas"** (Vendas na mesma data).
+
+Os totais são só exibidos: nada é digitado, gravado ou exportado. Fluxo previsto: conferir o dinheiro do caixa → conferir o total de cada forma → se uma não bater, abrir o relatório do dia, achar a venda errada e corrigi-la em Vendas → fechar o dia.
+- **Dado** vendas no Cartão de débito de R$ 100,00 na PagSeguro e de R$ 50,00 na Mercado Pago
+  **Quando** o proprietário abre o fechamento do dia
+  **Então** vê "Cartão de débito" com R$ 150,00, e as sublinhas PagSeguro R$ 100,00 e Mercado Pago R$ 50,00.
+- **Dado** qualquer dia
+  **Quando** o proprietário compara o fechamento com o Relatório do Dia
+  **Então** os totais por forma de pagamento são iguais (FR-19).
+- **Dado** um total que não bate com o aplicativo da maquininha
+  **Quando** o proprietário clica em "Ver relatório do dia" ou em "Corrigir vendas"
+  **Então** a tela correspondente abre **na mesma data**.
+- **Dado** um dia fechado
+  **Quando** o proprietário abre o fechamento desse dia
+  **Então** vê as mesmas linhas no resumo do fechamento.
+- Um estorno conta no dia em que é registrado (FR-04), o que pode não coincidir com o relatório da maquininha. A tela avisa isso.
+
+#### FR-08: Fechar o dia (fechamento de caixa)
+- **Dado** um dia aberto com movimento
+  **Quando** o proprietário inicia o fechamento
+  **Então** o sistema mostra:
+  - **saldo inicial do caixa**: o valor salvo do dia, editável enquanto o dia está aberto; se nada foi salvo, a sugestão de FR-35;
+  - vendas em dinheiro do dia (líquidas de estornos);
+  - despesas pagas do caixa;
+  - sangrias;
+  - **dinheiro esperado** (RN-07);
+  - campo para o **dinheiro contado**;
+  - o **total do dia por forma de pagamento** (FR-37);
+  - a **reserva para investimentos** do dia, com a taxa do dia editável (FR-36).
+- **Dado** que o proprietário informa o dinheiro contado e confirma
+  **Quando** o fechamento é gravado
+  **Então**:
+  - o dia passa a **fechado**;
+  - o saldo inicial do caixa e a **taxa de investimento em vigor** ficam gravados no dia (FR-35, FR-36);
+  - a **diferença** (RN-07) é gravada;
+  - a exportação da **planilha diária** e a atualização da **planilha mensal** entram na fila (FR-28, FR-29);
+  - um **backup do banco** é gerado (FR-31).
+- **Dado** que a diferença é diferente de R$ 0,00
+  **Quando** o fechamento é confirmado
+  **Então** o sistema mostra a diferença em destaque (sobra ou falta), pede uma observação opcional e permite fechar mesmo assim.
+- **Dado** o primeiro dia de uso do sistema
+  **Quando** o proprietário fecha o dia
+  **Então** o saldo inicial do caixa vem vazio e deve ser digitado.
+- **Dado** que o saldo inicial do caixa ou algum lançamento do dia mudou depois que a tela de fechamento foi aberta (ex.: alterado em Vendas)
+  **Quando** o proprietário confirma o fechamento
+  **Então** o sistema bloqueia e pede para conferir os valores de novo: o fechamento nunca grava um dinheiro esperado que não foi exibido.
+- A ordem do teclado continua: saldo inicial do caixa → dinheiro contado → Enter (CS-4).
+
+**Done notes (follow-ups)**
+
+- **Core** (`packages/core/src/cash-closing/day-payment-totals.ts`): `buildDayPaymentTotals({ matrix, methods, machines, sales })` takes the method lines straight from `buildDayMatrix(...).methodTotals` (FR-19), so the closing and the day report cannot disagree; `dayPaymentTotalsSchema` is the new `paymentTotals` field of `dayCashClosingResponseSchema`. It imports the matrix type only (a value import would be a cycle: the day report imports the cash-closing schemas).
+- **Machine sub-lines (approved rule):** only under a method with a sale or refund that day that uses a machine (or whose sales have one): every **active** machine, even at R$ 0,00 (a sale on the wrong machine still shows against that machine's app), inactive machines with sales, and "Sem maquininha" for sales without one. A method at R$ 0,00 stays one line (CS-4). Sub-lines always add up to their method (a machine with sales is never deleted, FR-15).
+- **Server:** `getCashClosing()` fills `paymentTotals` from `listSales` + the lists (also in the close/reopen responses). `listCategories` / `listPaymentItems` now accept a transaction too. No migration, no audit rows.
+- **Web:** `components/cash-closing/DayPaymentTotals.tsx`, beside the closing form (open day) or beside the summary + "Reabrir dia" (closed day), always after them in tab order: Troco → Contado → Enter and Data → "Reabrir dia" are unchanged. Sub-line row headers carry a screen-reader prefix ("Cartão de débito · PagSeguro"). Vendas reads `?data=`; a linked past date stays when the day changes, and a link to today follows the new day like any form on today (RN-15). On a closed day the second link is "Ver vendas" with "reabra o dia primeiro" (RN-14). `getCashClosingState()` (no totals) serves the day report, the export and the in-transaction close/reopen; only the closing routes add `paymentTotals`, once. `ClosedDaySummary` is untouched (the day report reuses it).
+- Follow-up for **#30**: the "Troco inicial" label stays until FR-35 renames it to "Saldo inicial do caixa".
+
+**Business rules** _(verbatim from spec §5)_
+
+**RN-05: Totais do dia.**
+- Total da aba, por forma = Σ (vendas + estornos) dessa aba e forma no dia, separadamente para bruto, taxa e líquido.
+- Total da aba = Σ formas.
+- Total do dia = Σ abas.
+
+### #30 — Opening cash saved during the day (Vendas and Fechamento)
+
+**Milestone:** R0.7 · **Requirements:** FR-35, FR-08; RN-07, RN-14, RN-15
+**Depends on:** #29, #10 · **Labels:** `caixa`, `vendas`, `cr-001`
+
+**Goal:** The owner types the till's opening cash ("saldo inicial do caixa") when the day starts, on Vendas or Fechamento; it is saved, shown in reais and used by the closing.
+
+**Scope**
+
+- `PUT /api/days/:date/opening-cash` (`{ openingCashCents }`, ≥ 0): upserts the day's row with `status = 'open'`; 400 future date; 409 `day_closed` on a closed day or month. Audit: entity `day`, action `update`, `before/after: { openingCashCents }`; a save that changes nothing writes no row.
+- `GET /api/days/:date/cash-closing` returns the saved value apart from the A-12 suggestion (`suggestedFrom`), and the hint when the saved value differs from the previous closing's counted cash.
+- The closing uses the saved value; a closing request whose opening cash differs from the saved one is refused with 409 `cash_changed` (FR-08: never store an expected cash that was not shown).
+- A shared `OpeningCashField` (web): suggestion with "sugerido do fechamento de dd/mm", saves on Enter or blur, then shows `formatCents()` (R$ 1.234,56); click, Enter or F2 edits again; read-only on a closed day.
+- Vendas: the field at the top right (a right-hand slot in `PageHeader`), for the date shown; it never takes the focus from Valor (CS-2).
+- Fechamento: the existing field becomes `OpeningCashField`; the keyboard order stays Saldo inicial → Contado → Enter.
+- Rename "Troco inicial" to "Saldo inicial do caixa" in the UI, the daily .xlsx ("Resumo do dia") and the audit label of `openingCashCents`.
+
+**Out of scope**
+
+- A live "dinheiro esperado agora" on Vendas (interview Q19).
+- An Início alert for a mismatch with the previous count (only the Fechamento hint).
+
+**Technical notes**
+
+- Today `openingCashSuggestion()` reads an open row with `opening_cash_cents` as a **reopened** day. After this item it means "saved by the owner"; a reopened day keeps its value as saved (same behaviour as #10).
+- A row created only to hold the opening cash is **not** movement: `MOVEMENT_DATES_SQL`, `GET /api/days/unclosed` and the month closing's pending days must not list it (A-15). Add tests for those three.
+- A later closing or re-closing of an earlier day never changes a saved value.
+
+**Migration and compatibility**
+
+- No schema change: `days.opening_cash_cents` already exists. Open rows left by reopenings keep their value, now shown as saved.
+- Daily files written before the update keep the label "Troco inicial"; nothing is rewritten.
+
+**Upgrade on the shop PC (#34)**
+
+- Update `guia-rapido.md` and `treinamento.md` (new name, typed in the morning on Vendas). The first day after the update shows the suggestion; the owner confirms it once.
+
+**Acceptance criteria** _(verbatim from spec §4)_
+
+#### FR-35: Saldo inicial do caixa nas telas de Vendas e Fechamento
+*Novo na versão 1.1 (CR-001).* O saldo inicial do caixa de um dia é um valor **salvo** durante o dia, o mesmo nas duas telas:
+- em **Vendas**, no canto superior direito, para a data exibida na tela;
+- em **Fechamento**, no campo de saldo inicial do caixa (FR-08).
+
+Regras:
+- O valor é salvo quando o proprietário tecla Enter ou sai do campo. Depois de salvo, é exibido como valor em reais (ex.: **R$ 150,00**); para alterá-lo, o proprietário clica no valor (ou tecla Enter ou F2 com o valor em foco) e o campo volta a ser editável.
+- Enquanto nada foi salvo, o campo mostra como **sugestão** o dinheiro contado no último fechamento anterior à data, com a indicação "sugerido do fechamento de dd/mm" (A-12). A sugestão **não** é salva sem a confirmação do proprietário.
+- Não aceita valor negativo nem data futura (RN-15). Em dia fechado, só leitura (RN-14).
+- Um saldo inicial salvo, sozinho, **não** é movimento: o dia não precisa ser fechado por causa dele (A-15).
+- O campo em Vendas nunca tira o foco do campo Valor (CS-2).
+- Cada alteração vai para a auditoria (FR-18).
+
+- **Dado** o dia 05/12 aberto, sem saldo inicial salvo, e o fechamento de 04/12 com dinheiro contado de R$ 150,00
+  **Quando** o proprietário abre Vendas
+  **Então** o campo mostra R$ 150,00 como sugestão ("sugerido do fechamento de 04/12"), ainda não salvo.
+- **Dado** o dia de hoje aberto
+  **Quando** o proprietário digita R$ 200,00 no saldo inicial do caixa em Vendas e tecla Enter
+  **Então** o valor é salvo, exibido como R$ 200,00, aparece igual no Fechamento e entra no dinheiro esperado (RN-07).
+- **Dado** um saldo inicial salvo
+  **Quando** o proprietário o altera no Fechamento
+  **Então** o novo valor é salvo, aparece também em Vendas, e a alteração vai para a auditoria com os valores antes e depois.
+- **Dado** um saldo inicial salvo em hoje
+  **Quando** um dia anterior é reaberto e fechado de novo com outro dinheiro contado
+  **Então** o saldo inicial de hoje **não** muda, e o Fechamento de hoje avisa que ele difere do dinheiro contado no último fechamento.
+- **Dado** um dia fechado
+  **Quando** o proprietário abre Vendas ou Fechamento nessa data
+  **Então** o saldo inicial do caixa aparece só para leitura.
+
+#### FR-08: Fechar o dia (fechamento de caixa)
+- **Dado** um dia aberto com movimento
+  **Quando** o proprietário inicia o fechamento
+  **Então** o sistema mostra:
+  - **saldo inicial do caixa**: o valor salvo do dia, editável enquanto o dia está aberto; se nada foi salvo, a sugestão de FR-35;
+  - vendas em dinheiro do dia (líquidas de estornos);
+  - despesas pagas do caixa;
+  - sangrias;
+  - **dinheiro esperado** (RN-07);
+  - campo para o **dinheiro contado**;
+  - o **total do dia por forma de pagamento** (FR-37);
+  - a **reserva para investimentos** do dia, com a taxa do dia editável (FR-36).
+- **Dado** que o proprietário informa o dinheiro contado e confirma
+  **Quando** o fechamento é gravado
+  **Então**:
+  - o dia passa a **fechado**;
+  - o saldo inicial do caixa e a **taxa de investimento em vigor** ficam gravados no dia (FR-35, FR-36);
+  - a **diferença** (RN-07) é gravada;
+  - a exportação da **planilha diária** e a atualização da **planilha mensal** entram na fila (FR-28, FR-29);
+  - um **backup do banco** é gerado (FR-31).
+- **Dado** que a diferença é diferente de R$ 0,00
+  **Quando** o fechamento é confirmado
+  **Então** o sistema mostra a diferença em destaque (sobra ou falta), pede uma observação opcional e permite fechar mesmo assim.
+- **Dado** o primeiro dia de uso do sistema
+  **Quando** o proprietário fecha o dia
+  **Então** o saldo inicial do caixa vem vazio e deve ser digitado.
+- **Dado** que o saldo inicial do caixa ou algum lançamento do dia mudou depois que a tela de fechamento foi aberta (ex.: alterado em Vendas)
+  **Quando** o proprietário confirma o fechamento
+  **Então** o sistema bloqueia e pede para conferir os valores de novo: o fechamento nunca grava um dinheiro esperado que não foi exibido.
+- A ordem do teclado continua: saldo inicial do caixa → dinheiro contado → Enter (CS-4).
+
+**Business rules** _(verbatim from spec §5)_
+
+**RN-07: Fechamento de caixa.**
+```
+Dinheiro esperado = Saldo inicial do caixa
+                  + Σ vendas em Dinheiro do dia (estornos em dinheiro já negativos)
+                  − Σ despesas (gerais e fixas) pagas em Dinheiro com "pago do caixa = sim" na data
+                  − Σ sangrias do dia
+Diferença = Dinheiro contado − Dinheiro esperado   (>0 sobra, <0 falta)
+```
+O saldo inicial do caixa é o valor salvo do dia (FR-35). A reserva para investimentos não entra no caixa (RN-16).
+
+**RN-14: Travamento.**
+- Nenhum registro (venda, estorno, despesa, sangria) pode ser criado, editado ou excluído com data em dia fechado ou em mês fechado.
+- O saldo inicial do caixa e a taxa de investimento de um dia fechado não podem ser alterados (versão 1.1).
+- Um dia só pode ser reaberto se o mês estiver aberto.
+- O mês só pode ser fechado se todos os dias com movimento estiverem fechados.
+
+**RN-15: Datas.**
+- Não são aceitos lançamentos com data futura, com uma exceção: o vencimento de despesa fixa pode ser futuro.
+- O "dia" é o dia civil em America/Sao_Paulo.
+
+### #31 — Expense subcategories
+
+**Milestone:** R0.7 · **Requirements:** FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12
+**Depends on:** #7, #16, #21, #28 · **Labels:** `despesas`, `cadastros`, `relatorios`, `cr-001`
+
+**Goal:** A Geral expense category can have subcategories (e.g. "Despesas gerais (loja)" › "Limpeza"), an expense can be put in one, and the month report and spreadsheets show the subtotals.
+
+**Scope**
+
+- Table `expense_subcategories` (id, expense category, name, `name_key`, order, active; unique per category and `name_key`); `expenses.expense_subcategory_id` (nullable).
+- API: list/create/rename/deactivate/reorder/delete subcategories of a category (FR-14 rules: delete only if never used, 409 `category_in_use`); unique name inside the category ignoring case and accents (`categoryNameKey()`).
+- Rules: only Geral categories; a subcategory never changes category; a category with subcategories cannot move to the Fornecedores group (409); an expense's subcategory must belong to its category (400); changing the expense's category clears it.
+- Expense form: "Subcategoria" after Categoria, only active ones of the chosen category; skipped by Tab when there are none (NFR-05).
+- Reports: FR-21 subtotals per subcategory and "Sem subcategoria" under each Geral category; the "Subcategoria" column on the Despesas day list and in "Saídas do dia" (FR-19).
+- Exports: daily "Saídas" gains the column; monthly "Despesas gerais" gains the subtotal rows and the column in "Lançamentos".
+- Cadastros › Categorias de despesa: manage each Geral category's subcategories in place.
+- Audit: entity `expense_subcategory` (new in `AUDIT_ENTITIES`); the expense snapshot gains `expenseSubcategoryId`; pt-BR labels.
+
+**Out of scope**
+
+- Subcategories on suppliers (A-23) and on fixed expenses.
+- Rewriting files already written (see #34 for the monthly files).
+
+**Technical notes**
+
+- Core: extend `buildMonthGeneralExpenses()`; test RN-17's invariant (Σ subcategories + "Sem subcategoria" = category total) and that RN-08's total does not change.
+- Check the subcategory ∈ category rule in the repository inside the write's transaction (and, if cheap, a SQLite trigger as a last line of defence, like the CHECKs of `expenses`).
+
+**Migration and compatibility**
+
+- Additive migration: the table, the nullable column and its index.
+- Seed migration: "Limpeza" under the category whose `name_key` is that of "Despesas gerais (loja)"; if the owner renamed it to something else or deleted it, insert nothing (RN-12). Runs once, so a deleted "Limpeza" never comes back.
+- Existing expenses have no subcategory and show under "Sem subcategoria"; closed periods keep their totals and can only be reclassified after reopening (RN-14).
+
+**Upgrade on the shop PC (#34)**
+
+- With the owner, enter the other subcategories he wants (Q-13). Show the new field in Despesas; update `guia-rapido.md`.
+
+**Acceptance criteria** _(verbatim from spec §4)_
+
+#### FR-38: Gerenciar subcategorias de despesa
+*Novo na versão 1.1 (CR-001).* Em Cadastros › Categorias de despesa, cada categoria do grupo **Geral** pode ter **subcategorias** (RN-17), com as regras de FR-14: criar, renomear, desativar, reativar, reordenar, e excluir só se nunca usada.
+- O nome é único **dentro da categoria**, sem diferenciar maiúsculas, minúsculas e acentos.
+- Uma subcategoria não muda de categoria.
+- As categorias do grupo Fornecedores de materiais não têm subcategorias.
+
+- **Dado** a categoria "Despesas gerais (loja)"
+  **Quando** o proprietário cria a subcategoria "Limpeza"
+  **Então** ela passa a ser oferecida no lançamento de despesas dessa categoria (FR-06).
+- **Dado** a subcategoria "Limpeza" em "Despesas gerais (loja)"
+  **Quando** o proprietário tenta criar "limpeza" na mesma categoria
+  **Então** o sistema bloqueia. Em outra categoria, o nome é aceito.
+- **Dado** uma subcategoria com lançamentos
+  **Quando** o proprietário tenta excluí-la
+  **Então** o sistema bloqueia e oferece desativar. Desativada, ela some do lançamento e continua nos relatórios dos períodos em que teve movimento.
+- **Dado** uma categoria do grupo Geral com subcategorias
+  **Quando** o proprietário tenta mudá-la para o grupo Fornecedores de materiais
+  **Então** o sistema bloqueia.
+
+#### FR-06: Registrar despesa geral (saída diária)
+| Campo | Regras |
+|---|---|
+| Data de pagamento | Padrão: hoje. Não pode cair em dia fechado. Datas futuras não são aceitas. |
+| Categoria | Obrigatória. Apenas categorias de despesa geral ativas. |
+| Subcategoria | Opcional. Apenas subcategorias ativas da categoria escolhida (RN-17). O campo só é oferecido quando a categoria tem subcategorias ativas; caso contrário, o teclado o pula. |
+| Descrição | Opcional. |
+| Valor | Obrigatório, maior que 0. |
+| Meio de pagamento | Dinheiro, PIX, Cartão, Boleto ou Transferência/Débito em conta. |
+| Pago com dinheiro do caixa? | Só quando o meio é Dinheiro. Padrão: sim. |
+
+- **Dado** o dia de hoje aberto
+  **Quando** o proprietário lança R$ 45,00 em "Abastecimento moto", Dinheiro, pago do caixa
+  **Então** a despesa aparece nas saídas do dia, entra no total de despesas gerais do mês (RN-08) e reduz o dinheiro esperado no fechamento (RN-07).
+- **Dado** uma despesa paga por PIX
+  **Quando** o caixa é fechado
+  **Então** ela **não** afeta o dinheiro esperado.
+- **Dado** a categoria "Despesas gerais (loja)" com a subcategoria "Limpeza"
+  **Quando** o proprietário lança R$ 50,00 de produtos de limpeza nessa categoria e nessa subcategoria
+  **Então** a despesa entra no total de "Despesas gerais (loja)" (RN-08) e no subtotal de "Limpeza" (FR-21).
+- **Dado** uma despesa com subcategoria
+  **Quando** o proprietário muda a categoria da despesa
+  **Então** a subcategoria é apagada e pode ser escolhida de novo entre as da nova categoria.
+- Edição e exclusão seguem as mesmas regras de FR-03, com registro na auditoria.
+
+#### FR-14: Gerenciar categorias (abas de venda e categorias de despesa)
+O proprietário pode **criar, renomear, desativar, reativar e reordenar** categorias. A **exclusão** só é permitida se a categoria nunca foi usada. As mesmas regras valem para as subcategorias de despesa (FR-38) e as categorias de fornecedores (FR-39).
+- **Dado** a aba "Serviços de copiadora" com vendas registradas
+  **Quando** o proprietário a renomeia para "Cópias e impressões"
+  **Então** todas as vendas, inclusive as antigas, aparecem sob o novo nome, e os totais históricos não mudam.
+- **Dado** uma categoria com lançamentos
+  **Quando** o proprietário tenta excluí-la
+  **Então** o sistema bloqueia e oferece **desativar**.
+- **Dado** uma categoria desativada
+  **Quando** o proprietário registra uma venda ou despesa
+  **Então** ela não aparece na lista, mas continua nos relatórios e exportações dos períodos em que teve movimento.
+- **Dado** um nome já usado por outra categoria do mesmo tipo
+  **Quando** o proprietário tenta criar ou renomear para esse nome
+  **Então** o sistema bloqueia (sem diferenciar maiúsculas e minúsculas).
+
+#### FR-19: Relatório do Dia
+Mostra:
+- a matriz **aba × forma de pagamento** com bruto, taxa e líquido;
+- os totais por aba, por forma e do dia;
+- a **reserva para investimentos** do dia: a taxa do dia e o valor (FR-36, RN-16);
+- as saídas do dia (com a subcategoria, quando houver) e as sangrias;
+- os dados do fechamento de caixa (se fechado).
+- **Dado** um dia fechado
+  **Quando** o relatório é aberto
+  **Então** todos os valores coincidem com a planilha diária exportada desse dia.
+
+#### FR-21: Relatório Mês – Despesas gerais
+Mostra o total de cada categoria no mês (por data de pagamento), com os fornecedores agrupados em "Fornecedores de materiais", o subtotal do grupo e o **total geral**. Permite ver os lançamentos de cada categoria.
+- Dentro de cada categoria do grupo Geral, o subtotal de cada **subcategoria** e "Sem subcategoria" (RN-17).
+- Dentro do grupo Fornecedores de materiais, os fornecedores agrupados por **categoria de fornecedor**, com o subtotal de cada uma e "Sem categoria" (RN-18).
+- **Dado** um mês com despesas com e sem subcategoria e fornecedores com e sem categoria
+  **Quando** o relatório é aberto
+  **Então** a soma das subcategorias e de "Sem subcategoria" é igual ao total de cada categoria, e a soma das categorias de fornecedor e de "Sem categoria" é igual ao subtotal de Fornecedores de materiais.
+
+**Business rules** _(verbatim from spec §5)_
+
+**RN-17: Subcategorias de despesa.** *(Nova na versão 1.1, CR-001.)*
+- Só as categorias do grupo **Geral** têm subcategorias, com **um nível** apenas.
+- Uma subcategoria pertence a **exatamente uma** categoria e não muda de categoria. A subcategoria de uma despesa é sempre da categoria dessa despesa.
+- A subcategoria é **opcional** na despesa.
+- Total da categoria = Σ subcategorias + "Sem subcategoria" (o total de RN-08 não muda).
+
+**RN-08: Despesas gerais do mês.** Σ valor das despesas do tipo geral cuja **data de pagamento** cai no mês. Cada despesa pertence a **exatamente uma categoria**, e as categorias são independentes (ex.: uma compra na Kalunga vai para "Kalunga" **ou** para "Acessórios", nunca para as duas). A subcategoria (RN-17) e a categoria de fornecedor (RN-18) só detalham ou agrupam esse total; não o mudam.
+
+**RN-12: Cadastros iniciais.**
+- **Abas de venda (9):** Acessórios, Carimbos, Cartuchos compatíveis, Recargas, Papelaria, Chaveiro, Toner, Serviços de copiadora, Personalizados.
+- **Formas de pagamento:** Dinheiro, Cartão de débito, Cartão de crédito, PIX/Depósito, Boleto bancário.
+- **Maquininhas:** PagSeguro, Mercado Pago (taxas a preencher, ver Q-01).
+- **Categorias de despesa geral:** Acessórios, Carimbos, Chaves, Despesas gerais (loja), Despesas moto, Abastecimento moto, Diversos, Alimentação.
+  - **Grupo Fornecedores de materiais:** Casa Forte, Nova Supri, Canal Verde, Jandaia, Kalunga, Suzano, Outros fornecedores.
+- **Subcategorias de despesa** (versão 1.1): Limpeza, em Despesas gerais (loja). Outras, com o proprietário (Q-13).
+- **Categorias de fornecedores** (versão 1.1): nenhuma. São cadastradas com o proprietário na atualização (Q-12).
+- **Taxa padrão de investimento** (versão 1.1): 3%.
+- **Modelos de despesa fixa:** conforme FR-10.
+
+**Open questions that affect this item** _(verbatim from spec §10)_
+
+| # | Questão | Impacto | Premissa até a resposta |
+|---|---|---|---|
+| Q-13 | *(CR-001)* Além de "Limpeza" em "Despesas gerais (loja)", quais **subcategorias** o senhor quer, e em quais categorias? | Lançamento e relatório de despesas (FR-38, RN-17). | Só "Limpeza". As demais são cadastradas pelo proprietário quando precisar. |
+
+### #32 — Supplier categories
+
+**Milestone:** R0.7 · **Requirements:** FR-39, FR-14, FR-21; RN-18, RN-12
+**Depends on:** #31 · **Labels:** `cadastros`, `relatorios`, `cr-001`
+
+**Goal:** Suppliers are classified by what they sell ("Categorias de fornecedores", e.g. Toners, Papelaria), and the month report and spreadsheet group them by it.
+
+**Scope**
+
+- Table `supplier_categories` (id, name, `name_key`, order, active) and `expense_categories.supplier_category_id` (nullable).
+- A 5th ordered list: `/api/supplier-categories` through `registerOrderedListRoutes()`; page Cadastros › **Categorias de fornecedores** (`CatalogListPage` / `CatalogListManager`, a new card on the Cadastros hub). A supplier category used by a supplier counts as used (delete → 409, offer Desativar).
+- The **"Categoria"** column in the Fornecedores de materiais table (Cadastros › Categorias de despesa): optional, active supplier categories only; only for the `suppliers` group. Moving a supplier to Geral clears it (audited).
+- FR-21 and the monthly "Despesas gerais" sheet: inside Fornecedores de materiais, one block per supplier category with its subtotal, then "Sem categoria".
+- Audit: entity `supplier_category` (new); the expense category snapshot gains `supplierCategoryId`.
+
+**Out of scope**
+
+- The dashboard "Quanto gasto com cada tipo de fornecedor?" (spec §9.3, Fase 3).
+- Any link between supplier categories and sale tabs (RN-18, Q-11).
+
+**Technical notes**
+
+- Test RN-18's invariant: Σ supplier categories + "Sem categoria" = the Fornecedores subtotal; and that changing a supplier's category regroups its past months without changing any total.
+- `payment-lists.repository.ts` and `categories.repository.ts` already repeat the list logic (#3 follow-up); consider the shared list engine before adding a 5th copy.
+
+**Migration and compatibility**
+
+- Additive migration (table + nullable column). No seed: the list and the mapping come from the owner (Q-12).
+- Reports of closed months regroup by the **current** supplier category; their final files are not rewritten except by #34's one-off rewrite.
+
+**Upgrade on the shop PC (#34)**
+
+- With the owner: create the supplier categories and set the category of each of the 7 suppliers (Q-12). Update `guia-rapido.md` (Cadastros).
+
+**Acceptance criteria** _(verbatim from spec §4)_
+
+#### FR-39: Gerenciar categorias de fornecedores
+*Novo na versão 1.1 (CR-001).*
+- Nova tela em Cadastros: **"Categorias de fornecedores"** (ex.: Toners, Papelaria), com as regras de FR-14.
+- Na tabela **Fornecedores de materiais** (Cadastros › Categorias de despesa), nova coluna **"Categoria"**, opcional, escolhida entre as categorias de fornecedores ativas (RN-18).
+- Os relatórios agrupam os fornecedores por essa categoria (FR-21 e planilha mensal, §7.3).
+
+- **Dado** a categoria de fornecedor "Toners"
+  **Quando** o proprietário a escolhe na linha do fornecedor Casa Forte
+  **Então** o Relatório Mês – Despesas gerais mostra Casa Forte dentro de "Toners", com o subtotal de "Toners".
+- **Dado** um fornecedor sem categoria
+  **Quando** o relatório é aberto
+  **Então** ele aparece em "Sem categoria".
+- **Dado** um fornecedor com despesas em meses anteriores
+  **Quando** o proprietário muda a categoria dele
+  **Então** todo o histórico do fornecedor passa a aparecer na nova categoria, e os totais não mudam (como ao renomear, FR-14).
+- **Dado** uma categoria de fornecedor usada por algum fornecedor
+  **Quando** o proprietário tenta excluí-la
+  **Então** o sistema bloqueia e oferece desativar.
+- **Dado** um fornecedor com categoria
+  **Quando** o proprietário o move para o grupo Geral
+  **Então** ele perde a categoria de fornecedor, e a mudança vai para a auditoria.
+
+#### FR-14: Gerenciar categorias (abas de venda e categorias de despesa)
+O proprietário pode **criar, renomear, desativar, reativar e reordenar** categorias. A **exclusão** só é permitida se a categoria nunca foi usada. As mesmas regras valem para as subcategorias de despesa (FR-38) e as categorias de fornecedores (FR-39).
+- **Dado** a aba "Serviços de copiadora" com vendas registradas
+  **Quando** o proprietário a renomeia para "Cópias e impressões"
+  **Então** todas as vendas, inclusive as antigas, aparecem sob o novo nome, e os totais históricos não mudam.
+- **Dado** uma categoria com lançamentos
+  **Quando** o proprietário tenta excluí-la
+  **Então** o sistema bloqueia e oferece **desativar**.
+- **Dado** uma categoria desativada
+  **Quando** o proprietário registra uma venda ou despesa
+  **Então** ela não aparece na lista, mas continua nos relatórios e exportações dos períodos em que teve movimento.
+- **Dado** um nome já usado por outra categoria do mesmo tipo
+  **Quando** o proprietário tenta criar ou renomear para esse nome
+  **Então** o sistema bloqueia (sem diferenciar maiúsculas e minúsculas).
+
+#### FR-21: Relatório Mês – Despesas gerais
+Mostra o total de cada categoria no mês (por data de pagamento), com os fornecedores agrupados em "Fornecedores de materiais", o subtotal do grupo e o **total geral**. Permite ver os lançamentos de cada categoria.
+- Dentro de cada categoria do grupo Geral, o subtotal de cada **subcategoria** e "Sem subcategoria" (RN-17).
+- Dentro do grupo Fornecedores de materiais, os fornecedores agrupados por **categoria de fornecedor**, com o subtotal de cada uma e "Sem categoria" (RN-18).
+- **Dado** um mês com despesas com e sem subcategoria e fornecedores com e sem categoria
+  **Quando** o relatório é aberto
+  **Então** a soma das subcategorias e de "Sem subcategoria" é igual ao total de cada categoria, e a soma das categorias de fornecedor e de "Sem categoria" é igual ao subtotal de Fornecedores de materiais.
+
+**Business rules** _(verbatim from spec §5)_
+
+**RN-18: Categorias de fornecedores.** *(Nova na versão 1.1, CR-001.)*
+- Só os fornecedores (categorias do grupo Fornecedores de materiais) têm categoria de fornecedor: **no máximo uma**, opcional.
+- Os relatórios agrupam pela categoria **atual** do fornecedor: mudá-la reagrupa todo o histórico dele.
+- Subtotal de Fornecedores de materiais = Σ categorias de fornecedor + "Sem categoria".
+- As categorias de fornecedores não têm relação com as abas de venda (Q-11, A-08).
+
+**RN-12: Cadastros iniciais.**
+- **Abas de venda (9):** Acessórios, Carimbos, Cartuchos compatíveis, Recargas, Papelaria, Chaveiro, Toner, Serviços de copiadora, Personalizados.
+- **Formas de pagamento:** Dinheiro, Cartão de débito, Cartão de crédito, PIX/Depósito, Boleto bancário.
+- **Maquininhas:** PagSeguro, Mercado Pago (taxas a preencher, ver Q-01).
+- **Categorias de despesa geral:** Acessórios, Carimbos, Chaves, Despesas gerais (loja), Despesas moto, Abastecimento moto, Diversos, Alimentação.
+  - **Grupo Fornecedores de materiais:** Casa Forte, Nova Supri, Canal Verde, Jandaia, Kalunga, Suzano, Outros fornecedores.
+- **Subcategorias de despesa** (versão 1.1): Limpeza, em Despesas gerais (loja). Outras, com o proprietário (Q-13).
+- **Categorias de fornecedores** (versão 1.1): nenhuma. São cadastradas com o proprietário na atualização (Q-12).
+- **Taxa padrão de investimento** (versão 1.1): 3%.
+- **Modelos de despesa fixa:** conforme FR-10.
+
+**Open questions that affect this item** _(verbatim from spec §10)_
+
+| # | Questão | Impacto | Premissa até a resposta |
+|---|---|---|---|
+| Q-12 | *(CR-001)* Quais **categorias de fornecedores** o senhor quer (ex.: Toners, Papelaria)? Qual é a categoria de cada fornecedor: Casa Forte, Nova Supri, Canal Verde, Jandaia, Kalunga, Suzano e Outros fornecedores? | Agrupamento dos fornecedores (FR-21, RN-18). | Nenhuma vem no sistema. São cadastradas com o proprietário na visita de atualização. Fornecedor sem categoria aparece em "Sem categoria". |
+
+### #33 — Investment reserve
+
+**Milestone:** R0.7 · **Requirements:** FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14
+**Depends on:** #30, #17, #18, #20, #28 · **Labels:** `relatorios`, `caixa`, `core`, `cr-001`
+
+**Goal:** Every day sets aside a share of its net income for investments (default 3%, editable per day), shown on the closing, the day and month reports and the spreadsheets, and the Saldo mensal is reduced by it.
+
+**Scope**
+
+- Core (RN-16): `dayInvestmentReserveCents(netCents, ratePpm)` (half-up, `max(net, 0)`), the effective rate of a day (own or stamped, else the current default), the reserve of a period = Σ days. `rn10Totals()` subtracts the reserve (RN-10), so FR-23 and FR-24 follow.
+- `days.investment_rate_ppm` (nullable, percent × 10,000 like `card_fees.rate_ppm`); setting `defaultInvestmentRatePpm` (default 30000 = 3%) in Configurações (FR-33), audited as `setting`.
+- `PUT /api/days/:date/investment-rate` (`{ ratePpm }` or `null` = back to the default); 409 `day_closed` on a closed day or month. Audit: entity `day`, action `update`, `before/after: { investmentRatePpm }`.
+- The closing (FR-08) stamps the effective rate on the day; a reopened day keeps it (as the opening cash, #10).
+- Fechamento: "Reserva para investimentos" line (rate field + amount) on an open day, read-only when closed, outside the Saldo inicial → Contado → Enter order.
+- Reports: FR-19 (day rate and reserve), FR-20 ("(−) Reserva para investimentos" = Σ days), FR-23 (new line; Saldo by the new RN-10), FR-24 (Saldo with the reserve over the same day ranges; reference month = Resumo mensal). FR-26 unchanged.
+- Exports: daily "Resumo do dia" (rate and reserve), monthly "Entradas" (reserve) and "Resumo" (reserve; new Saldo).
+
+**Out of scope**
+
+- A per-month rate (Q-14); recording that the money was transferred (A-20); any effect on the cash (RN-07).
+- Rewriting daily files of closed days when a rate changes.
+
+**Technical notes**
+
+- The month reserve needs each day's net and rate: group the income query by date (it already is, per day × tab × method) and left-join `days` for the rate. `getPeriodTotals()` (FR-24) needs the same per-day sum; keep the test that it equals `getMonthSummary` over a whole month.
+- Tests named after RN-16: rounding (R$ 1.234,55 × 3% = R$ 37,04), negative day = R$ 0,00, month = Σ days (not rate × month net), a closed day ignores a new default, an open day follows it; FR-23's "every line equals its report" with the new line; FR-24 Saldo with the reserve.
+- A change of the default or of an open day's rate is reflected in the open month's partial file at its next closing (#28 behaviour); no extra queueing.
+
+**Migration and compatibility**
+
+- Additive: `ALTER TABLE days ADD investment_rate_ppm`; data stamp `UPDATE days SET investment_rate_ppm = 30000 WHERE status = 'closed'` (A-21: months before 0.7.0 show 3% and keep it if the default changes). No settings row needed: the default comes from core when the key is absent.
+- **Visible change:** the Saldo mensal of every month, past months included, goes down by its reserve (RN-10, A-21). FR-24's comparisons change with it.
+
+**Upgrade on the shop PC (#34)**
+
+- Check one closed month with the owner (spec §9.6 step 4). Show where the day rate and the default are changed. Update the "Conferir o mês" and "Fechar o dia" sections of `guia-rapido.md`.
+
+**Acceptance criteria** _(verbatim from spec §4)_
+
+#### FR-36: Reserva para investimentos
+*Novo na versão 1.1 (CR-001).* O sistema calcula, para cada dia, uma **reserva para investimentos** (RN-16) e a mostra no Fechamento (FR-08), no Relatório do Dia (FR-19), no Relatório Mês – Entradas (FR-20) e no Resumo mensal (FR-23). A reserva reduz o saldo mensal (RN-10).
+- **Taxa padrão:** em Configurações (FR-33), inicialmente 3%.
+- **Taxa do dia:** cada dia **aberto** pode ter uma taxa própria, alterada no Fechamento, e pode voltar à taxa padrão. Um dia aberto sem taxa própria usa a taxa padrão **atual**.
+- **No fechamento do dia**, a taxa em vigor (a própria ou a padrão) fica gravada no dia. Um dia fechado não muda quando a taxa padrão muda; para alterar a sua taxa, é preciso reabrir o dia (FR-09, RN-14).
+- **Não há taxa por mês:** para usar outra taxa a partir de uma data, o proprietário altera a taxa padrão (Q-14).
+- A reserva é **só um cálculo**: não é despesa, não afeta o caixa (RN-07), e o sistema não registra se o dinheiro foi transferido.
+- Cada alteração de taxa (do dia ou padrão) vai para a auditoria (FR-18).
+
+- **Dado** a taxa padrão de 3% e um dia aberto com líquido de R$ 1.000,00
+  **Quando** o proprietário abre o Relatório do Dia
+  **Então** vê "Reserva para investimentos (3%)" de R$ 30,00.
+- **Dado** esse mesmo dia aberto
+  **Quando** o proprietário muda a taxa do dia para 5% no Fechamento
+  **Então** a reserva do dia passa a R$ 50,00, a reserva e o saldo do mês (FR-20, FR-23) mudam juntos, e a alteração vai para a auditoria.
+- **Dado** dias fechados com 3% e dias abertos sem taxa própria
+  **Quando** o proprietário muda a taxa padrão para 4%
+  **Então** os dias fechados continuam com 3%, e os dias abertos sem taxa própria passam a 4%.
+- **Dado** um dia com líquido negativo (ex.: estornos maiores que as vendas)
+  **Quando** a reserva é calculada
+  **Então** ela é R$ 0,00.
+- **Dado** um dia fechado
+  **Quando** o proprietário tenta mudar a taxa desse dia
+  **Então** o sistema bloqueia e informa que é preciso reabrir o dia (FR-09).
+
+#### FR-08: Fechar o dia (fechamento de caixa)
+- **Dado** um dia aberto com movimento
+  **Quando** o proprietário inicia o fechamento
+  **Então** o sistema mostra:
+  - **saldo inicial do caixa**: o valor salvo do dia, editável enquanto o dia está aberto; se nada foi salvo, a sugestão de FR-35;
+  - vendas em dinheiro do dia (líquidas de estornos);
+  - despesas pagas do caixa;
+  - sangrias;
+  - **dinheiro esperado** (RN-07);
+  - campo para o **dinheiro contado**;
+  - o **total do dia por forma de pagamento** (FR-37);
+  - a **reserva para investimentos** do dia, com a taxa do dia editável (FR-36).
+- **Dado** que o proprietário informa o dinheiro contado e confirma
+  **Quando** o fechamento é gravado
+  **Então**:
+  - o dia passa a **fechado**;
+  - o saldo inicial do caixa e a **taxa de investimento em vigor** ficam gravados no dia (FR-35, FR-36);
+  - a **diferença** (RN-07) é gravada;
+  - a exportação da **planilha diária** e a atualização da **planilha mensal** entram na fila (FR-28, FR-29);
+  - um **backup do banco** é gerado (FR-31).
+- **Dado** que a diferença é diferente de R$ 0,00
+  **Quando** o fechamento é confirmado
+  **Então** o sistema mostra a diferença em destaque (sobra ou falta), pede uma observação opcional e permite fechar mesmo assim.
+- **Dado** o primeiro dia de uso do sistema
+  **Quando** o proprietário fecha o dia
+  **Então** o saldo inicial do caixa vem vazio e deve ser digitado.
+- **Dado** que o saldo inicial do caixa ou algum lançamento do dia mudou depois que a tela de fechamento foi aberta (ex.: alterado em Vendas)
+  **Quando** o proprietário confirma o fechamento
+  **Então** o sistema bloqueia e pede para conferir os valores de novo: o fechamento nunca grava um dinheiro esperado que não foi exibido.
+- A ordem do teclado continua: saldo inicial do caixa → dinheiro contado → Enter (CS-4).
+
+#### FR-19: Relatório do Dia
+Mostra:
+- a matriz **aba × forma de pagamento** com bruto, taxa e líquido;
+- os totais por aba, por forma e do dia;
+- a **reserva para investimentos** do dia: a taxa do dia e o valor (FR-36, RN-16);
+- as saídas do dia (com a subcategoria, quando houver) e as sangrias;
+- os dados do fechamento de caixa (se fechado).
+- **Dado** um dia fechado
+  **Quando** o relatório é aberto
+  **Então** todos os valores coincidem com a planilha diária exportada desse dia.
+
+#### FR-20: Relatório Mês – Entradas
+Mostra:
+- uma grade **dias × abas** com o total bruto de cada aba em cada dia;
+- os totais por aba no mês;
+- os totais do mês **por forma de pagamento** (bruto, taxa, líquido);
+- a **Entrada mensal** (bruta), o total de taxas e o líquido;
+- a **(−) Reserva para investimentos** do mês (RN-16).
+- **Dado** um mês com vendas em 20 dias
+  **Quando** o relatório é aberto
+  **Então** a soma da coluna de cada aba é igual ao total dessa aba no mês, e a soma das abas é igual à Entrada mensal.
+- **Dado** um mês com dias de taxas de investimento diferentes
+  **Quando** o relatório é aberto
+  **Então** a reserva do mês é igual à soma das reservas dos seus dias (Relatório do Dia, FR-19).
+
+#### FR-23: Resumo mensal
+Mostra:
+- **Entrada mensal** (bruta);
+- **(−) Taxas de maquininha**;
+- **(−) Reserva para investimentos** (RN-16, igual à de FR-20);
+- **(−) Total despesas gerais**;
+- **(−) Total despesas fixas**;
+- **Total geral de despesas**;
+- **Saldo mensal** (RN-10).
+- **Dado** os relatórios FR-20 a FR-22 de um mês
+  **Quando** o resumo é aberto
+  **Então** cada linha é igual ao total correspondente nesses relatórios.
+
+#### FR-24: Dashboard "Como está este mês comparado ao anterior?"
+Mostra, para o mês atual **até hoje** e para o **mesmo período do mês anterior** (dia 1 até o mesmo dia do mês), os valores abaixo e a variação % de cada um (RN-11):
+- Entrada mensal;
+- Taxas;
+- Total de despesas;
+- Saldo.
+
+O total do mês anterior completo aparece como referência. O Saldo segue RN-10, já descontada a reserva para investimentos, nos dois períodos e na referência.
+- **Dado** o dia 18/11
+  **Quando** o dashboard é aberto
+  **Então** ele compara 01–18/11 com 01–18/10.
+- **Dado** que o mês anterior não tem dados (primeiro mês de uso)
+  **Quando** o dashboard é aberto
+  **Então** a variação aparece como "—" com a nota "sem dados do mês anterior".
+
+#### FR-26: Dashboard "Estou ganhando mais do que gasto?"
+Gráfico diário de **entradas brutas × despesas** (gerais + fixas pagas) para os **últimos 7 ou 30 dias** (seletor), com os totais do período e a diferença. A diferença não desconta taxas de maquininha nem a reserva para investimentos.
+- **Dado** que o proprietário escolhe "30 dias"
+  **Quando** o gráfico é exibido
+  **Então** os dias sem movimento aparecem como zero, e os totais do período batem com a soma das barras.
+
+#### FR-33: Configurações
+- pasta do OneDrive (com botão "Testar": cria e apaga um arquivo de teste);
+- limite do alerta de diferença de caixa (padrão R$ 0,00);
+- antecedência do alerta de contas a vencer (padrão 3 dias);
+- **taxa padrão de investimento** (padrão 3%, FR-36).
+
+- **Dado** uma pasta inexistente ou sem permissão de escrita
+  **Quando** o proprietário clica em "Testar"
+  **Então** o sistema mostra o erro de forma clara, em português.
+- **Dado** a taxa padrão de investimento alterada
+  **Quando** a alteração é salva
+  **Então** ela vale para os dias abertos sem taxa própria, e não para os dias fechados (FR-36).
+
+**Business rules** _(verbatim from spec §5)_
+
+**RN-16: Reserva para investimentos.** *(Nova na versão 1.1, CR-001.)*
+```
+Líquido do dia = Σ valor_líquido de vendas e estornos do dia (RN-05)
+Reserva do dia = arredondar(máx(Líquido do dia; 0) × taxa do dia ÷ 100; 2)   (meio para cima)
+Reserva de um período (ex.: o mês) = Σ reservas dos seus dias
+```
+- **Taxa do dia:** a taxa gravada no dia (a própria, ou a que ficou gravada no fechamento); em um dia aberto sem taxa própria, a taxa padrão atual (FR-33, FR-36).
+- Um dia com líquido negativo tem reserva R$ 0,00. Por isso a reserva do mês pode ser um pouco maior que taxa × líquido do mês.
+- A reserva não é armazenada: é sempre calculada (§6.3). Não é despesa nem movimento de caixa.
+- *Exemplo:* líquido de R$ 1.234,55 a 3% → reserva de R$ 37,04 (37,0365 arredondado).
+
+**RN-10: Totais e saldo mensal.**
+```
+Total geral de despesas = Despesas gerais do mês + Despesas fixas do mês
+Saldo mensal = Entrada mensal (bruta) − Taxas do mês − Reserva para investimentos do mês − Total geral de despesas
+```
+As sangrias **não** entram no saldo, porque são movimentação interna. A reserva para investimentos (RN-16) é um cálculo, não uma despesa: ela fica fora do Total geral de despesas.
+*Alterada na versão 1.1 (CR-001): a reserva para investimentos passou a reduzir o saldo. Vale também para os meses anteriores à versão 0.7.0 (A-21).*
+
+**RN-14: Travamento.**
+- Nenhum registro (venda, estorno, despesa, sangria) pode ser criado, editado ou excluído com data em dia fechado ou em mês fechado.
+- O saldo inicial do caixa e a taxa de investimento de um dia fechado não podem ser alterados (versão 1.1).
+- Um dia só pode ser reaberto se o mês estiver aberto.
+- O mês só pode ser fechado se todos os dias com movimento estiverem fechados.
+
+**Open questions that affect this item** _(verbatim from spec §10)_
+
+| # | Questão | Impacto | Premissa até a resposta |
+|---|---|---|---|
+| Q-14 | *(CR-001)* O senhor pediu que a taxa de investimentos fosse "alterável para cada mês". Atende ter uma **taxa padrão** (3%), que vale a partir de quando for alterada, e poder mudar a taxa de **um dia** específico? | Taxa da reserva (FR-36, RN-16). | Sim. Não há taxa por mês. |
+
+### #34 — Release 0.7.0 and the upgrade on the shop PC
+
+**Milestone:** R0.7 · **Requirements:** spec §9.6
+**Depends on:** #29–#33, #24 · **Labels:** `pilot`, `implantacao`, `cr-001`
+
+**Goal:** The five CR-001 changes reach the shop PC in one update, the owner's monthly files show the new layout, the new master data is entered with him, and he checks the new saldo on a month he already knows.
+
+**Scope**
+
+- Version **0.7.0** in `apps/server/package.json`; tag `v0.7.0` → `.github/workflows/release.yml` (installer and pilot zip).
+- Migration: queue one `monthly_spreadsheet` item for **every** month with a closed day or a closed month (like `0015_queue_monthly_spreadsheets`), so every `Mensal AAAA-MM.xlsx` is rewritten once with the 0.7 layout (reserve, new saldo, subcategories, supplier categories). Closed months keep "Versão final" and their closing date (A-25). Daily files are not queued.
+- Upgrade checklist in pt-BR, `docs/pilot/atualizacao-0.7.md`, following spec §9.6: before (day closed, no "Backup pendente", not the first or last day of the month), install, after (migrations applied, monthly files rewritten, master data Q-12/Q-13, check of one closed month), training, and a record of the result.
+- `guia-rapido.md` and `treinamento.md` updated for every new flow (CLAUDE.md rule); release notes listing the visible changes, above all the new Saldo mensal of past months.
+
+**Technical notes**
+
+- The queue migration must be the **last** migration of the release, so the files are written with every layout change.
+- Run `npm run pilot:smoke` and `installer:smoke` (CI `installer-windows`) on the release.
+
+**Migration and compatibility**
+
+- The installer updates in place and keeps `data\` (#24); the pre-migration backup (#25) is written first. A 0.7.0 backup cannot be restored on 0.6.0.
+- Rewriting the closed months' monthly files replaces files the owner may have opened: the checklist says so, and he is told before the update.
+
+**Upgrade on the shop PC**
+
+- This item **is** the upgrade: follow `docs/pilot/atualizacao-0.7.md`.
+
+**Acceptance criteria** _(defined for this item; spec §9.6 below)_
+
+- 0.7.0 is installed on the shop PC by the installer as an update, after a closed day, with no data lost (the day's sales, expenses and closings before and after match).
+- Every month's `Mensal AAAA-MM.xlsx` in OneDrive has the reserve line and the new saldo, and Início shows no "Backup pendente".
+- Q-12 and Q-13 are answered and entered in Cadastros; Q-14 is confirmed by the owner (or a backlog item is opened if he wants a per-month rate).
+- One closed month is checked with the owner (saldo anterior − reserva = novo saldo; each day's reserve = 3% of its líquido, R$ 0,00 on a negative day) and recorded in the checklist.
+- The owner has been shown the new flows, and `guia-rapido.md` matches the UI.
+
+**Spec §9.6** _(verbatim)_
+
+##### 9.6 Versão 0.7 (CR-001)
+Alterações pedidas pelo proprietário com o sistema em uso (versão 0.6.0). Entregues **juntas**, na versão 0.7.0, em **uma visita** de atualização.
+
+| Ordem | Área | Requisitos |
+|---|---|---|
+| 1 | Total do dia por forma de pagamento no fechamento | FR-37 (FR-08) |
+| 2 | Saldo inicial do caixa em Vendas e Fechamento | FR-35 (FR-08, RN-07, RN-14) |
+| 3 | Subcategorias de despesa | FR-38, RN-17 (FR-06, FR-19, FR-21) |
+| 4 | Categorias de fornecedores | FR-39, RN-18 (FR-14, FR-21) |
+| 5 | Reserva para investimentos | FR-36, RN-16 (RN-10, FR-08, FR-19, FR-20, FR-23, FR-24, FR-33) |
+
+**Atualização no PC da loja:**
+1. Escolher um dia útil que **não** seja o primeiro nem o último do mês. Fazer a atualização **depois de fechar o dia**, com Início sem "Backup pendente".
+2. Rodar o instalador da versão 0.7.0 (atualização: os dados são mantidos). As migrações:
+   - gravam a taxa de investimento de **3%** em todos os dias já fechados;
+   - criam a subcategoria "Limpeza" em "Despesas gerais (loja)";
+   - colocam na fila a planilha mensal de todos os meses (§7.3).
+3. Cadastrar com o proprietário as categorias de fornecedores e a de cada fornecedor (Q-12), e as outras subcategorias que ele quiser (Q-13).
+4. Conferir com o proprietário um mês fechado no Resumo mensal: saldo anterior − reserva = novo saldo, e a reserva de cada dia = 3% do líquido do dia (R$ 0,00 em dia com líquido negativo).
+5. Mostrar os novos fluxos (saldo inicial do caixa em Vendas, conferência por forma de pagamento no fechamento, taxa do dia, subcategorias) e entregar o guia rápido atualizado.
+
+**Open questions that affect this item** _(verbatim from spec §10)_
+
+| # | Questão | Impacto | Premissa até a resposta |
+|---|---|---|---|
+| Q-12 | *(CR-001)* Quais **categorias de fornecedores** o senhor quer (ex.: Toners, Papelaria)? Qual é a categoria de cada fornecedor: Casa Forte, Nova Supri, Canal Verde, Jandaia, Kalunga, Suzano e Outros fornecedores? | Agrupamento dos fornecedores (FR-21, RN-18). | Nenhuma vem no sistema. São cadastradas com o proprietário na visita de atualização. Fornecedor sem categoria aparece em "Sem categoria". |
+| Q-13 | *(CR-001)* Além de "Limpeza" em "Despesas gerais (loja)", quais **subcategorias** o senhor quer, e em quais categorias? | Lançamento e relatório de despesas (FR-38, RN-17). | Só "Limpeza". As demais são cadastradas pelo proprietário quando precisar. |
+| Q-14 | *(CR-001)* O senhor pediu que a taxa de investimentos fosse "alterável para cada mês". Atende ter uma **taxa padrão** (3%), que vale a partir de quando for alterada, e poder mudar a taxa de **um dia** específico? | Taxa da reserva (FR-36, RN-16). | Sim. Não há taxa por mês. |

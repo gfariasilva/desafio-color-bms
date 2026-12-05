@@ -11,6 +11,7 @@ import {
 } from "@color-bms/core";
 import { CashClosingForm } from "@/components/cash-closing/CashClosingForm";
 import { ClosedDaySummary } from "@/components/cash-closing/ClosedDaySummary";
+import { DayPaymentTotals } from "@/components/cash-closing/DayPaymentTotals";
 import { MonthClosingSection } from "@/components/cash-closing/MonthClosingSection";
 import { ReopenDayPanel } from "@/components/cash-closing/ReopenDayPanel";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -27,6 +28,9 @@ const area = NAV_ITEMS.find((item) => item.path === "/fechamento");
  * day in the link (`?data=YYYY-MM-DD`, from the Início alert, FR-27). An open day with
  * movement shows the closing form; a closed day shows its stored closing; any other day says
  * why it cannot be closed (future, closed month, no movement).
+ *
+ * FR-37: beside the closing (open or closed day), the day's totals per payment method and card
+ * machine, with links to the day report and Vendas on the same date.
  *
  * FR-09: a closed day offers "Reabrir dia" (confirmation + reason) while its month is open;
  * once reopened, the closing form shows again, since a new closing is required.
@@ -153,27 +157,36 @@ export function ClosingPage() {
           </p>
         ) : null}
         {data?.closing ? (
-          <>
-            <ClosedDaySummary day={{ ...data, closing: data.closing }} />
-            {data.reopenBlocked ? (
-              // RN-14: a day of a closed month needs the month reopened first (FR-17).
-              <p className="mt-3 text-sm text-muted-foreground">{data.reopenBlocked}</p>
-            ) : (
-              <ReopenDayPanel
-                key={data.date}
-                date={data.date}
-                onReopen={(input) => reopen(data.date, input)}
-              />
-            )}
-          </>
+          // FR-37: the same lines on a closed day (computed, never stored), after "Reabrir
+          // dia", so Data → Tab still reaches it first.
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="min-w-0 max-w-xl flex-[1_1_24rem]">
+              <ClosedDaySummary day={{ ...data, closing: data.closing }} />
+              {data.reopenBlocked ? (
+                // RN-14: a day of a closed month needs the month reopened first (FR-17).
+                <p className="mt-3 text-sm text-muted-foreground">{data.reopenBlocked}</p>
+              ) : (
+                <ReopenDayPanel
+                  key={data.date}
+                  date={data.date}
+                  onReopen={(input) => reopen(data.date, input)}
+                />
+              )}
+            </div>
+            <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed />
+          </div>
         ) : data?.blocked ? (
           <p className="text-sm text-muted-foreground">{data.blocked}</p>
         ) : data ? (
-          <CashClosingForm
-            key={data.date}
-            day={data}
-            onClose={(input) => close(data.date, input)}
-          />
+          // FR-37: the totals come after the form, so Troco → Contado → Enter is unchanged.
+          <div className="flex flex-wrap items-start gap-4">
+            <CashClosingForm
+              key={data.date}
+              day={data}
+              onClose={(input) => close(data.date, input)}
+            />
+            <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed={false} />
+          </div>
         ) : null}
       </section>
 

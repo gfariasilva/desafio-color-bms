@@ -24,6 +24,42 @@ const TODAY = "2026-11-18";
  */
 const money = (cents: number) => formatCents(cents).replace(/\s/g, " ");
 
+const line = (grossCents: number, feeCents = 0) => ({
+  grossCents,
+  feeCents,
+  netCents: grossCents - feeCents,
+});
+
+/** FR-37: debit R$ 100,00 on PagSeguro and R$ 50,00 on Mercado Pago, PIX straight to the bank. */
+const PAYMENT_TOTALS: DayCashClosingResponse["paymentTotals"] = {
+  methods: [
+    { paymentMethodId: 1, name: "Dinheiro", active: true, ...line(4000), machines: [] },
+    {
+      paymentMethodId: 2,
+      name: "Cartão de débito",
+      active: true,
+      ...line(15000, 299),
+      machines: [
+        { cardMachineId: 1, name: "PagSeguro", active: true, ...line(10000, 199) },
+        { cardMachineId: 2, name: "Mercado Pago", active: true, ...line(5000, 100) },
+      ],
+    },
+    { paymentMethodId: 3, name: "Cartão de crédito", active: true, ...line(0), machines: [] },
+    {
+      paymentMethodId: 4,
+      name: "PIX/Depósito",
+      active: true,
+      ...line(3000),
+      machines: [
+        { cardMachineId: 1, name: "PagSeguro", active: true, ...line(0) },
+        { cardMachineId: 2, name: "Mercado Pago", active: true, ...line(0) },
+        { cardMachineId: null, name: "Sem maquininha", active: true, ...line(3000) },
+      ],
+    },
+  ],
+  total: line(22000, 299),
+};
+
 /** The full day of the server tests: RN-07 expects 125,00 + 40,00 − 45,00 − 30,00 = 90,00. */
 function openDay(overrides: Partial<DayCashClosingResponse> = {}): DayCashClosingResponse {
   return {
@@ -37,6 +73,7 @@ function openDay(overrides: Partial<DayCashClosingResponse> = {}): DayCashClosin
     cashSalesCents: 4000,
     tillExpensesCents: 4500,
     withdrawalsCents: 3000,
+    paymentTotals: PAYMENT_TOTALS,
     closing: null,
     ...overrides,
   };
@@ -344,5 +381,95 @@ describe("FR-09: reopen a day (Fechamento page)", () => {
       await screen.findByText("O mês 11/2026 está fechado. Reabra o mês antes de reabrir o dia."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reabrir dia" })).not.toBeInTheDocument();
+  });
+});
+
+describe("FR-37: day totals per payment method (Fechamento page)", () => {
+  /** The section's table (FR-37). */
+  const totalsTable = () =>
+    within(screen.getByRole("region", { name: "Total do dia por forma de pagamento" })).getByRole(
+      "table",
+    );
+  /** The cells of the row whose header is `name` (method or machine sub-line). */
+  const rowOf = (name: string) =>
+    within(totalsTable()).getByRole("rowheader", { name }).closest("tr") as HTMLTableRowElement;
+
+  it("FR-37: Cartão de débito R$ 150,00 with sub-lines PagSeguro R$ 100,00 and Mercado Pago R$ 50,00", async () => {
+    await openPage();
+    expect(rowOf("Cartão de débito")).toHaveTextContent(money(15000));
+    expect(rowOf("Cartão de débito")).toHaveTextContent(money(299));
+    expect(rowOf("Cartão de débito")).toHaveTextContent(money(14701));
+    expect(rowOf("Cartão de débito · PagSeguro")).toHaveTextContent(money(10000));
+    expect(rowOf("Cartão de débito · Mercado Pago")).toHaveTextContent(money(5000));
+    // Every active method is listed, even at R$ 0,00.
+    expect(rowOf("Cartão de crédito")).toHaveTextContent(money(0));
+    expect(rowOf("PIX/Depósito · Sem maquininha")).toHaveTextContent(money(3000));
+    expect(rowOf("Total do dia")).toHaveTextContent(money(22000));
+  });
+
+  it("FR-37: warns that a refund counts on the day it is registered", async () => {
+    await openPage();
+    expect(
+      screen.getByText(
+        "Um estorno conta no dia em que é registrado, o que pode não coincidir com o relatório da maquininha.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('FR-37: "Ver relatório do dia" and "Corrigir vendas" open the same date', async () => {
+    day = openDay({ date: "2026-11-16" });
+    await openPage("/fechamento?data=2026-11-16");
+    expect(screen.getByRole("link", { name: "Ver relatório do dia" })).toHaveAttribute(
+      "href",
+      "/relatorios/dia?data=2026-11-16",
+    );
+    expect(screen.getByRole("link", { name: "Corrigir vendas" })).toHaveAttribute(
+      "href",
+      "/vendas?data=2026-11-16",
+    );
+  });
+
+  it("FR-37: the section is not in the closing's keyboard path (CS-4)", async () => {
+    await openPage();
+    // Troco → Contado → Enter: the links come after the form's button in document order.
+    const button = within(screen.getByRole("form", { name: "Fechar o dia" })).getAllByRole(
+      "button",
+    );
+    const link = screen.getByRole("link", { name: "Ver relatório do dia" });
+    for (const element of button) {
+      expect(element.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("FR-37: a closed day shows the same lines in its summary, with Ver vendas", async () => {
+    day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
+    renderAt("/fechamento");
+    expect(await screen.findByText("Dia fechado")).toBeInTheDocument();
+    expect(rowOf("Cartão de débito")).toHaveTextContent(money(15000));
+    expect(rowOf("Cartão de débito · PagSeguro")).toHaveTextContent(money(10000));
+    // RN-14: the day's sales are locked, so the link only shows them, with the way out (FR-09).
+    expect(screen.queryByRole("link", { name: "Corrigir vendas" })).not.toBeInTheDocument();
+    const fix = screen.getByRole("link", { name: "Ver vendas" });
+    expect(fix).toHaveAttribute("href", `/vendas?data=${TODAY}`);
+    expect(
+      screen.getByText("Para corrigir uma venda deste dia, reabra o dia primeiro."),
+    ).toBeInTheDocument();
+    // FR-09: "Reabrir dia" stays the first stop after Data; the links come after it.
+    const reopenButton = screen.getByRole("button", { name: "Reabrir dia" });
+    expect(
+      reopenButton.compareDocumentPosition(fix) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("FR-37: a day without movement has no totals section", async () => {
+    day = openDay({
+      hasMovement: false,
+      blocked: "Este dia não tem movimento e não precisa ser fechado.",
+    });
+    renderAt("/fechamento");
+    await screen.findByText("Este dia não tem movimento e não precisa ser fechado.");
+    expect(
+      screen.queryByRole("region", { name: "Total do dia por forma de pagamento" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   calculateSaleAmounts,
@@ -95,6 +95,8 @@ interface FormError {
  *
  * FR-04: the Data field also finds sales to refund: "Estornar" on a sale from an earlier day
  * opens the refund form (valor → motivo → Enter, Esc cancels); the refund is dated today.
+ *
+ * FR-37: a link with `?data=YYYY-MM-DD` (Fechamento's "Corrigir vendas") opens that date.
  */
 export function SalesPage() {
   const queryClient = useQueryClient();
@@ -112,7 +114,11 @@ export function SalesPage() {
   const machines = useQuery({ queryKey: QUERY_KEYS.card_machine, queryFn: api.cardMachines.list });
   const fees = useQuery({ queryKey: QUERY_KEYS.card_fees, queryFn: api.cardFees.list });
 
-  const [form, setForm] = useState<FormState>(() => nextSale(""));
+  // FR-37: "Corrigir vendas" on Fechamento opens Vendas on the closing's date (`?data=`).
+  const [searchParams] = useSearchParams();
+  const linkedDate = searchParams.get("data");
+  const linked = linkedDate && isCivilDate(linkedDate) ? linkedDate : null;
+  const [form, setForm] = useState<FormState>(() => nextSale(linked ?? ""));
   const [error, setError] = useState<FormError | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [editing, setEditing] = useState<Sale | null>(null);
@@ -129,7 +135,8 @@ export function SalesPage() {
   const valueField = useRef<HTMLInputElement>(null);
 
   // RN-15: the date starts as the server's today (never the browser clock). When the day
-  // changes, a form still on the old "today" follows it; a date the owner chose is kept.
+  // changes, a form still on the old "today" follows it; any other date is kept, so a linked
+  // past date (FR-37) stays, while a link to today follows the new day like any form on today.
   const previousToday = useRef<string | null>(null);
   useEffect(() => {
     const newToday = today.data;
@@ -142,6 +149,12 @@ export function SalesPage() {
         : current,
     );
   }, [today.data]);
+
+  // FR-37: a new link while the page is open (another day's "Corrigir vendas") opens its day.
+  useEffect(() => {
+    if (linked === null || editingRef.current) return;
+    setForm((current) => (current.date === linked ? current : { ...current, date: linked }));
+  }, [linked]);
 
   const listDate = isCivilDate(form.date) ? form.date : null;
   const day = useQuery({
