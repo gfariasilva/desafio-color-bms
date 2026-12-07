@@ -193,6 +193,8 @@ export const AUDIT_FIELD_LABELS: Record<string, string> = {
   expectedCashCents: "Dinheiro esperado",
   countedCashCents: "Dinheiro contado",
   differenceCents: "Diferença",
+  // FR-36: a day's investment rate (its own, or the one stamped at the closing).
+  investmentRatePpm: "Taxa de investimento",
   templateGroup: "Grupo",
   subgroup: "Subgrupo",
   dueDay: "Dia de vencimento",

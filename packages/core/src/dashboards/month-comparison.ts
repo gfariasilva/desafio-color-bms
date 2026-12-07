@@ -68,6 +68,8 @@ export interface PeriodTotals {
   grossCents: number;
   /** Σ fees of sales and refunds dated in the range (RN-06). */
   feeCents: number;
+  /** RN-16: Σ of the investment reserves of the days in the range. */
+  investmentReserveCents: number;
   /** Σ general expenses paid in the range (RN-08). */
   generalExpensesCents: number;
   /** Σ fixed expenses with status paid and payment date in the range (RN-09). */
@@ -116,7 +118,10 @@ export const monthComparisonSchema = z.object({
 });
 export type MonthComparison = z.infer<typeof monthComparisonSchema>;
 
-/** The four FR-24 values of a period: income and fees, then RN-10's totals. */
+/**
+ * The four FR-24 values of a period: income and fees, then RN-10's totals (the Saldo already
+ * net of the investment reserve, RN-16).
+ */
 function indicatorValues(totals: PeriodTotals): Record<MonthComparisonIndicatorKey, number> {
   const { totalExpensesCents, balanceCents } = rn10Totals(totals);
   return {

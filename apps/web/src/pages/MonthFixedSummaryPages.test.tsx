@@ -87,6 +87,8 @@ function summary(yearMonth: string, balanceNegative = false): MonthSummary {
     income: {
       yearMonth,
       total: { grossCents: 250000, feeCents: 569, netCents: 249431 },
+      // RN-16: the month's reserve (Σ of its days).
+      investmentReserveCents: 7483,
     },
     generalExpenses: { totalCents: 34500 },
     fixedExpenses: { paidTotalCents: balanceNegative ? 300000 : 55743 },
@@ -173,14 +175,17 @@ describe("FR-22: Relatórios › Mês – Despesas fixas", () => {
 });
 
 describe("FR-23: Relatórios › Resumo mensal", () => {
-  it("FR-23: shows the six lines of the summary (RN-10)", async () => {
+  it("FR-23: shows the seven lines of the summary (RN-10, with the reserve of RN-16)", async () => {
     renderAt("/relatorios/mes/resumo?mes=2026-10");
     expect(await screen.findByTestId("summary-gross")).toHaveTextContent("R$ 2.500,00");
     expect(screen.getByTestId("summary-fee")).toHaveTextContent("R$ 5,69");
+    expect(screen.getByTestId("summary-investment-reserve")).toHaveTextContent("R$ 74,83");
     expect(screen.getByTestId("summary-general")).toHaveTextContent("R$ 345,00");
     expect(screen.getByTestId("summary-fixed")).toHaveTextContent("R$ 557,43");
     expect(screen.getByTestId("summary-total-expenses")).toHaveTextContent("R$ 902,43");
-    expect(screen.getByTestId("summary-balance")).toHaveTextContent("R$ 1.591,88");
+    // 2.500,00 − 5,69 − 74,83 − 902,43.
+    expect(screen.getByTestId("summary-balance")).toHaveTextContent("R$ 1.517,05");
+    expect(screen.getByText(/A reserva para investimentos é só um cálculo/)).toBeVisible();
     expect(screen.queryByText("Saldo negativo")).toBeNull();
     expect(screen.getByText(/As sangrias não entram no saldo/)).toBeVisible();
     // A past month is complete.
@@ -205,7 +210,8 @@ describe("FR-23: Relatórios › Resumo mensal", () => {
 
   it("RN-10: a negative balance is red and says so in words", async () => {
     renderAt("/relatorios/mes/resumo?mes=2026-09");
-    expect(await screen.findByTestId("summary-balance")).toHaveTextContent("-R$ 850,69");
+    // 2.500,00 − 5,69 − 74,83 − (345,00 + 3.000,00).
+    expect(await screen.findByTestId("summary-balance")).toHaveTextContent("-R$ 925,52");
     expect(screen.getByText("Saldo negativo")).toBeVisible();
   });
 

@@ -80,16 +80,24 @@ export function MonthIncomeReportPage() {
   );
 }
 
-/** RN-06: Entrada mensal, Taxas do mês and Líquido do mês. */
+/**
+ * RN-06: Entrada mensal, Taxas do mês and Líquido do mês; RN-16: the month's investment
+ * reserve, Σ of each day's reserve (the same as the day reports, FR-19).
+ */
 function MonthIncomeSummary({ report }: { report: MonthIncomeResponse }) {
   const figures = [
     { label: "Entrada mensal (bruta)", value: report.total.grossCents, testId: "month-gross" },
     { label: "(−) Taxas de maquininha", value: report.total.feeCents, testId: "month-fee" },
     { label: "Líquido do mês", value: report.total.netCents, testId: "month-net" },
+    {
+      label: "(−) Reserva para investimentos",
+      value: report.investmentReserveCents,
+      testId: "month-investment-reserve",
+    },
   ];
   return (
     <section aria-label={`Totais de ${formatYearMonthLong(report.yearMonth)}`}>
-      <div className="grid max-w-3xl gap-2 sm:grid-cols-3">
+      <div className="grid max-w-4xl gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {figures.map((figure) => (
           <Card key={figure.testId}>
             <CardContent className="p-4">

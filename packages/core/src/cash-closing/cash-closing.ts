@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { INVALID_BODY } from "../catalog/categories";
 import { civilDateSchema } from "../payments/card-fees";
+import { dayInvestmentReserveSchema, investmentRatePpmSchema } from "../reports/investment-reserve";
 import { dayPaymentTotalsSchema } from "./day-payment-totals";
 import { cashAmountSchema, dayOpeningCashSchema, OPENING_CASH_TEXTS } from "./opening-cash";
 
@@ -45,6 +46,12 @@ export const closeDayInputSchema = z.object(
      * never stored without the owner having seen it (FR-08).
      */
     expectedCashCents: z.number({ message: "Valor inválido." }).int("Valor inválido.").optional(),
+    /**
+     * FR-36: the investment rate the screen showed. Optional; when sent, the server refuses the
+     * closing (409 CASH_CHANGED_CODE) if the rate it would stamp differs, so the day is never
+     * closed with a rate the owner did not see.
+     */
+    investmentRatePpm: investmentRatePpmSchema().optional(),
     /** Optional, e.g. to explain a difference (FR-08). */
     note: z
       .string({ message: "Observação inválida." })
@@ -107,6 +114,11 @@ export const dayCashClosingResponseSchema = z.object({
    * sales (never stored, spec §6.3), on open and closed days alike.
    */
   paymentTotals: dayPaymentTotalsSchema,
+  /**
+   * FR-36: the day's investment rate (editable on an open day) and reserve (RN-16), the same
+   * object as GET /api/days/:date/investment-rate.
+   */
+  investmentReserve: dayInvestmentReserveSchema,
   /** The stored closing when the day is closed. */
   closing: cashClosingSchema.nullable(),
 });

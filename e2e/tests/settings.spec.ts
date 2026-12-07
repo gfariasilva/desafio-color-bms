@@ -47,7 +47,12 @@ test("FR-33: Testar the folder, then save the alert thresholds by keyboard", asy
 
   // Leave the worker's server as it was for the other tests.
   const reset = await api.put("/api/settings", {
-    data: { oneDriveFolder: server.oneDriveDir, cashDifferenceLimitCents: 0, dueSoonDays: 3 },
+    data: {
+      oneDriveFolder: server.oneDriveDir,
+      cashDifferenceLimitCents: 0,
+      dueSoonDays: 3,
+      defaultInvestmentRatePpm: 30000,
+    },
   });
   expect(reset.status(), await reset.text()).toBe(200);
 });

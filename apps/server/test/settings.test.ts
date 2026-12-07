@@ -105,6 +105,7 @@ const defaults: SettingsInput = {
   oneDriveFolder: null,
   cashDifferenceLimitCents: 0,
   dueSoonDays: 3,
+  defaultInvestmentRatePpm: 30000,
 };
 
 describe("FR-33: GET /api/settings", () => {
@@ -125,6 +126,7 @@ describe("FR-33: PUT /api/settings", () => {
       oneDriveFolder: oneDrive,
       cashDifferenceLimitCents: 500,
       dueSoonDays: 5,
+      defaultInvestmentRatePpm: 30000,
     });
     expect(response.statusCode, response.body).toBe(200);
     expect(settingsResponseSchema.parse(response.json())).toMatchObject({
@@ -181,6 +183,36 @@ describe("FR-33: PUT /api/settings", () => {
     const response = await put({ ...defaults, dueSoonDays: 5 });
     expect(response.statusCode).toBe(200);
     expect(await settingAudit()).toHaveLength(before);
+  });
+
+  it("FR-33 / FR-36: the default investment rate is saved and audited as a percent", async () => {
+    await startApp();
+    const response = await put({ ...defaults, defaultInvestmentRatePpm: 40000 });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(await getSettings()).toMatchObject({ defaultInvestmentRatePpm: 40000 });
+    expect(storedRows()).toEqual([{ key: "defaultInvestmentRatePpm", value: "40000" }]);
+    const [latest] = await settingAudit();
+    expect(latest).toMatchObject({
+      entityId: "defaultInvestmentRatePpm",
+      action: "create",
+      after: { defaultInvestmentRatePpm: 40000 },
+    });
+
+    const invalid = await put({ ...defaults, defaultInvestmentRatePpm: 1_000_001 });
+    expect(invalid.statusCode).toBe(400);
+    expect(invalid.json()).toEqual({
+      error: "Taxa padrão de investimento inválida: use de 0% a 100%.",
+    });
+  });
+
+  it("FR-36: a stored default rate above 100% (hand-edited row) reads as 3%", async () => {
+    await startApp();
+    connection.sqlite
+      .prepare(
+        "insert into settings (key, value, updated_at) values ('defaultInvestmentRatePpm', '2000000', '2026-11-18T12:00:00.000Z')",
+      )
+      .run();
+    expect(await getSettings()).toMatchObject({ defaultInvestmentRatePpm: 30000 });
   });
 
   it("FR-33: saving the defaults on a fresh database writes nothing", async () => {
@@ -374,8 +406,8 @@ describe("#20: COLOR_BMS_ONEDRIVE_DIR overrides the setting", () => {
   it("#20: under the env override, PUT keeps the stored folder and saves the rest", async () => {
     await startApp({ envOneDriveFolder: oneDrive });
     const response = await put({
+      ...defaults,
       oneDriveFolder: oneDrive,
-      cashDifferenceLimitCents: 0,
       dueSoonDays: 4,
     });
     expect(response.statusCode, response.body).toBe(200);

@@ -1899,7 +1899,7 @@ The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [in
 | [x] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
 | [x] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
 | [x] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
-| [ ] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
+| [x] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
 | [ ] | [#34](#34--release-070-and-the-upgrade-on-the-shop-pc) | Release 0.7.0 and the upgrade on the shop PC | spec §9.6 | #29–#33, #24 |
 
 ### #29 — Day totals per payment method on the closing screen
@@ -2637,6 +2637,15 @@ As sangrias **não** entram no saldo, porque são movimentação interna. A rese
 | # | Questão | Impacto | Premissa até a resposta |
 |---|---|---|---|
 | Q-14 | *(CR-001)* O senhor pediu que a taxa de investimentos fosse "alterável para cada mês". Atende ter uma **taxa padrão** (3%), que vale a partir de quando for alterada, e poder mudar a taxa de **um dia** específico? | Taxa da reserva (FR-36, RN-16). | Sim. Não há taxa por mês. |
+
+**Done notes (follow-ups)**
+
+- **Core:** `reports/investment-reserve.ts` holds RN-16 (`dayInvestmentReserveCents`, `investmentRateOf`, `investmentReserveOfDays`), the pt-BR rate texts (`formatInvestmentRate`, `investmentReserveLabel`, `parseInvestmentRateInput`), the schemas and `investmentRateBlock()` (future day, closed month, closed day). `rn10Totals()` takes `investmentReserveCents`; `buildMonthIncome()` takes `investmentRates` and gives each day its net, rate and reserve.
+- **Database (migrations 0021–0022):** 0021 adds `days.investment_rate_ppm`; 0022 stamps 30000 on the days already closed (A-21).
+- **Server:** `GET`/`PUT /api/days/:date/investment-rate` (`modules/investment-reserve/`). PUT `{ ratePpm }` or `{ ratePpm: null }`: 400 on a future day, 409 `day_closed` on a closed day or month; nothing is written (no audit row) when the rate does not change. The closing accepts an optional `investmentRatePpm`: the rate the screen showed. If it is not the rate in effect, 409 `cash_changed` (like the stale cash values). The closing stamps the rate; its audit row (and the reopening's) carries `investmentRatePpm`. FR-24 (`getPeriodTotals`) sums the reserve per day, so it still equals the Resumo mensal over a whole month.
+- **Web:** `InvestmentReserveCard` on Fechamento, after the totals per payment method (rate field, Enter saves, "Usar taxa padrão"; read-only on a closed day). Relatório do dia, Mês – Entradas and Resumo mensal show the reserve; Configurações has the "Reserva para investimentos" card.
+- **Follow-up (not confirmed):** while writing the E2E test, pressing Enter on Dinheiro contado right after Tab from the Saldo inicial field, while the opening cash was still saving, sometimes lost the closing. The test now waits for "Sem diferença", as `cash-closing.spec.ts` does. Check whether `CashClosingForm` should queue that Enter (#30 behaviour).
+- **For #34:** the monthly files of past months gain the reserve line only when they are rewritten (the requeue planned there).
 
 ### #34 — Release 0.7.0 and the upgrade on the shop PC
 

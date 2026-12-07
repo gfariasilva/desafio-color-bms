@@ -43,7 +43,13 @@ async function putSettings(
   const response = await c.app.inject({
     method: "PUT",
     url: "/api/settings",
-    payload: { oneDriveFolder: null, cashDifferenceLimitCents: 0, dueSoonDays: 3, ...input },
+    payload: {
+      oneDriveFolder: null,
+      cashDifferenceLimitCents: 0,
+      dueSoonDays: 3,
+      defaultInvestmentRatePpm: 30000,
+      ...input,
+    },
   });
   expect(response.statusCode, response.body).toBe(200);
 }

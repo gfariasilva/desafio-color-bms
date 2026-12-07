@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
-import { formatCents, formatCivilDate, isCivilDate, type DayReportResponse } from "@color-bms/core";
+import {
+  formatCents,
+  formatCivilDate,
+  investmentReserveLabel,
+  isCivilDate,
+  type DayReportResponse,
+} from "@color-bms/core";
 import { CashLine } from "@/components/cash-closing/CashLine";
 import { ClosedDaySummary } from "@/components/cash-closing/ClosedDaySummary";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -119,6 +125,13 @@ export function DayReportPage() {
             <DayReportMatrix matrix={data.matrix} />
           </section>
 
+          <section aria-labelledby="report-investment-title" className="space-y-2">
+            <h2 id="report-investment-title" className="text-base font-semibold">
+              Reserva para investimentos
+            </h2>
+            <DayInvestmentReserve report={data} />
+          </section>
+
           <div className="grid gap-6 xl:grid-cols-2">
             <section aria-labelledby="report-expenses-title" className="space-y-2">
               <h2 id="report-expenses-title" className="text-base font-semibold">
@@ -147,6 +160,39 @@ export function DayReportPage() {
         </div>
       ) : null}
     </>
+  );
+}
+
+/**
+ * FR-19 / FR-36: the day's investment reserve (RN-16): the net of the day and "Reserva para
+ * investimentos (3%)". Only a calculation: not an expense, not cash (RN-07). The rate is
+ * changed on Fechamento while the day is open.
+ */
+function DayInvestmentReserve({ report }: { report: DayReportResponse }) {
+  const reserve = report.investmentReserve;
+  return (
+    <Card className="max-w-xl">
+      <CardContent className="p-4">
+        <CashLine label="Líquido do dia (vendas − estornos − taxas)">
+          {formatCents(reserve.netCents)}
+        </CashLine>
+        <CashLine
+          label={investmentReserveLabel(reserve.ratePpm)}
+          testId="day-investment-reserve"
+          strong
+        >
+          {formatCents(reserve.reserveCents)}
+        </CashLine>
+        <p className="mt-3 text-sm text-muted-foreground">
+          {reserve.netCents < 0 ? "Líquido negativo: não há reserva neste dia. " : null}
+          {report.status === "closed"
+            ? "Taxa gravada no fechamento do dia."
+            : reserve.ownRatePpm === null
+              ? "Taxa padrão (Configurações). Pode ser alterada para este dia no Fechamento."
+              : "Taxa própria deste dia, alterada no Fechamento."}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

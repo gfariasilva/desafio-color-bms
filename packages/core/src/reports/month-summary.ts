@@ -17,6 +17,8 @@ export const monthSummarySchema = z.object({
   grossCents: z.number().int(),
   /** (−) Taxas de maquininha, RN-06 (FR-20). */
   feeCents: z.number().int(),
+  /** (−) Reserva para investimentos, RN-16 (= FR-20's). Not an expense (RN-10). */
+  investmentReserveCents: z.number().int(),
   /** (−) Total despesas gerais, RN-08 (FR-21). */
   generalExpensesCents: z.number().int(),
   /** (−) Total despesas fixas, RN-09 (FR-22: total pago no mês). */
@@ -29,20 +31,23 @@ export const monthSummarySchema = z.object({
 export type MonthSummary = z.infer<typeof monthSummarySchema>;
 
 /**
- * RN-10: Total geral de despesas = Despesas gerais + Despesas fixas;
- * Saldo = Entrada (bruta) − Taxas − Total geral de despesas.
+ * RN-10 (version 1.1): Total geral de despesas = Despesas gerais + Despesas fixas;
+ * Saldo = Entrada (bruta) − Taxas − Reserva para investimentos (RN-16) − Total geral de
+ * despesas. The reserve is a calculation, not an expense: it stays out of the total.
  * Used for a whole month (FR-23) and for a range of days (FR-24 dashboard).
  */
 export function rn10Totals(totals: {
   grossCents: number;
   feeCents: number;
+  investmentReserveCents: number;
   generalExpensesCents: number;
   fixedExpensesCents: number;
 }): { totalExpensesCents: number; balanceCents: number } {
   const totalExpensesCents = totals.generalExpensesCents + totals.fixedExpensesCents;
   return {
     totalExpensesCents,
-    balanceCents: totals.grossCents - totals.feeCents - totalExpensesCents,
+    balanceCents:
+      totals.grossCents - totals.feeCents - totals.investmentReserveCents - totalExpensesCents,
   };
 }
 
@@ -51,20 +56,28 @@ export function rn10Totals(totals: {
  * Sangrias never enter it (internal movement): none of the three reports includes them.
  */
 export function buildMonthSummary(input: {
-  income: Pick<MonthIncomeResponse, "yearMonth" | "total">;
+  income: Pick<MonthIncomeResponse, "yearMonth" | "total" | "investmentReserveCents">;
   generalExpenses: Pick<MonthGeneralExpensesResponse, "totalCents">;
   fixedExpenses: Pick<MonthFixedExpensesReport, "paidTotalCents">;
 }): MonthSummary {
   const grossCents = input.income.total.grossCents;
   const feeCents = input.income.total.feeCents;
+  const investmentReserveCents = input.income.investmentReserveCents;
   const generalExpensesCents = input.generalExpenses.totalCents;
   const fixedExpensesCents = input.fixedExpenses.paidTotalCents;
   return {
     yearMonth: input.income.yearMonth,
     grossCents,
     feeCents,
+    investmentReserveCents,
     generalExpensesCents,
     fixedExpensesCents,
-    ...rn10Totals({ grossCents, feeCents, generalExpensesCents, fixedExpensesCents }),
+    ...rn10Totals({
+      grossCents,
+      feeCents,
+      investmentReserveCents,
+      generalExpensesCents,
+      fixedExpensesCents,
+    }),
   };
 }

@@ -422,7 +422,12 @@ describe("FR-30: the export queue and its retries", () => {
     const response = await ctx.app.inject({
       method: "PUT",
       url: "/api/settings",
-      payload: { oneDriveFolder: newFolder, cashDifferenceLimitCents: 0, dueSoonDays: 3 },
+      payload: {
+        oneDriveFolder: newFolder,
+        cashDifferenceLimitCents: 0,
+        dueSoonDays: 3,
+        defaultInvestmentRatePpm: 30000,
+      },
     });
     expect(response.statusCode, response.body).toBe(200);
     await vi.waitFor(async () => expect((await getStatus()).items).toEqual([]));

@@ -47,6 +47,7 @@ function income(
 
 // Day 1: Toner R$ 25,00 cash + R$ 150,00 credit (RN-03: fee R$ 5,69); Papelaria R$ 10,00 cash.
 // Day 2: no sales. Day 3: a Papelaria refund of R$ 40,00 on credit (fee −R$ 1,52).
+// RN-16 at 3%: day 1 net R$ 179,31 → R$ 5,38 (5,3793); day 3 net −R$ 38,48 → R$ 0,00.
 const incomeRows: MonthIncomeRow[] = [
   income("2026-11-01", 1, 10, 2500),
   income("2026-11-01", 1, 12, 15000, 569),
@@ -174,6 +175,7 @@ function makeInput(
   },
 ): MonthlySpreadsheetInput {
   const monthIncome = buildMonthIncome({
+    investmentRates: { defaultRatePpm: 30000, stored: [] },
     yearMonth: MONTH,
     today: TODAY,
     tabs,
@@ -328,9 +330,15 @@ describe("FR-29 / FR-20: the Entradas sheet (RN-06)", () => {
     expect(row(entradas, "Líquido do mês").style).toBe("total");
   });
 
+  it("RN-16: the month's (−) Reserva para investimentos, = Σ day reserves", () => {
+    const entradas = sheet("Entradas");
+    expect(centsOf(row(entradas, "(−) Reserva para investimentos"))).toEqual([538]);
+  });
+
   it("FR-20: a month without any tab or sale still has the totals (zero)", () => {
     const input = makeInput();
     const empty = buildMonthIncome({
+      investmentRates: { defaultRatePpm: 30000, stored: [] },
       yearMonth: MONTH,
       today: TODAY,
       tabs: [],
@@ -599,6 +607,7 @@ describe("FR-29 / FR-23: the Resumo sheet (RN-10)", () => {
     const value = (label: string) => centsOf(row(resumo, label))[0];
     expect(value("Entrada mensal (bruta)")).toBe(input.summary.grossCents);
     expect(value("(−) Taxas de maquininha")).toBe(input.summary.feeCents);
+    expect(value("(−) Reserva para investimentos")).toBe(input.summary.investmentReserveCents);
     expect(value("(−) Total despesas gerais")).toBe(input.summary.generalExpensesCents);
     expect(value("(−) Total despesas fixas")).toBe(input.summary.fixedExpensesCents);
     expect(value("Total geral de despesas")).toBe(input.summary.totalExpensesCents);
@@ -606,6 +615,9 @@ describe("FR-29 / FR-23: the Resumo sheet (RN-10)", () => {
     // And against the other sheets of the same file.
     expect(value("Entrada mensal (bruta)")).toBe(
       centsOf(row(sheet("Entradas"), "Entrada mensal (bruta)"))[0],
+    );
+    expect(value("(−) Reserva para investimentos")).toBe(
+      centsOf(row(sheet("Entradas"), "(−) Reserva para investimentos"))[0],
     );
     expect(value("(−) Total despesas gerais")).toBe(
       centsOf(row(sheet("Despesas gerais"), "Total geral"))[0],
@@ -615,13 +627,13 @@ describe("FR-29 / FR-23: the Resumo sheet (RN-10)", () => {
     );
   });
 
-  it("RN-10: saldo = entrada − taxas − despesas; a negative saldo is marked", () => {
+  it("RN-10: saldo = entrada − taxas − reserva − despesas; a negative saldo is marked", () => {
     const resumo = sheet("Resumo");
-    // 145,00 − 4,17 − (318,50 + 237,43) = −415,10.
+    // 145,00 − 4,17 − 5,38 − (318,50 + 237,43) = −420,48.
     expect(centsOf(row(resumo, "Total geral de despesas"))).toEqual([55593]);
     expect(row(resumo, "Saldo mensal").cells).toEqual([
       { kind: "text", value: "Saldo mensal" },
-      { kind: "cents", value: -41510 },
+      { kind: "cents", value: -42048 },
       { kind: "text", value: "Saldo negativo" },
     ]);
     expect(row(resumo, "Saldo mensal").style).toBe("total");

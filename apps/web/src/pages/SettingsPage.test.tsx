@@ -41,6 +41,7 @@ beforeEach(() => {
     oneDriveFolder: FOLDER,
     cashDifferenceLimitCents: 0,
     dueSoonDays: 3,
+    defaultInvestmentRatePpm: 30000,
     oneDriveFolderSource: "settings",
     trial: false,
   };
@@ -105,8 +106,34 @@ describe("FR-33: Configurações form", () => {
       oneDriveFolder: FOLDER,
       cashDifferenceLimitCents: 550,
       dueSoonDays: 7,
+      defaultInvestmentRatePpm: 30000,
     });
     expect(folder).toHaveFocus();
+  });
+
+  it("FR-33 / FR-36: the default investment rate shows as 3 (%) and is saved in ppm", async () => {
+    await loaded();
+    const rate = screen.getByLabelText("Taxa padrão de investimento (%)");
+    expect(rate).toHaveValue("3");
+    type(rate, "4,5");
+    pressEnter();
+
+    expect(await screen.findByText("Configurações salvas.")).toBeInTheDocument();
+    const [put] = requestsTo("PUT", "/api/settings");
+    expect(bodyOf(put!)).toMatchObject({ defaultInvestmentRatePpm: 45000 });
+  });
+
+  it("FR-36: an invalid default rate is refused on the client", async () => {
+    await loaded();
+    const rate = screen.getByLabelText("Taxa padrão de investimento (%)");
+    type(rate, "101");
+    pressEnter();
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Taxa padrão de investimento inválida: digite de 0 a 100, por exemplo 3 ou 3,5.",
+    );
+    expect(requestsTo("PUT", "/api/settings")).toHaveLength(0);
+    expect(rate).toHaveFocus();
   });
 
   it("FR-33: an unreadable amount is refused on the client with a pt-BR message", async () => {

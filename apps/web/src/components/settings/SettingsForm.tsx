@@ -3,8 +3,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2 } from "lucide-react";
 import {
   folderTestRequestSchema,
+  formatInvestmentRate,
   formatMoneyInput,
   MAX_DUE_SOON_DAYS,
+  parseInvestmentRateInput,
   parseMoneyText,
   SETTING_LABELS,
   settingsInputSchema,
@@ -17,17 +19,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError, QUERY_KEYS } from "@/lib/api";
 
-type Field = "oneDriveFolder" | "cashDifferenceLimitCents" | "dueSoonDays";
+type Field =
+  "oneDriveFolder" | "cashDifferenceLimitCents" | "dueSoonDays" | "defaultInvestmentRatePpm";
 
 /**
- * FR-33: Configurações. The OneDrive folder (with "Testar") and the two alert thresholds, in one
- * form: Enter in any field saves, focus returns to the folder (NFR-05).
+ * FR-33: Configurações. The OneDrive folder (with "Testar"), the two alert thresholds and the
+ * default investment rate (FR-36), in one form: Enter in any field saves, focus returns to the
+ * folder (NFR-05).
  */
 export function SettingsForm({ settings }: { settings: SettingsResponse }) {
   const queryClient = useQueryClient();
   const [folder, setFolder] = useState(settings.oneDriveFolder ?? "");
   const [limit, setLimit] = useState(formatMoneyInput(settings.cashDifferenceLimitCents));
   const [days, setDays] = useState(String(settings.dueSoonDays));
+  // FR-36: "3" for 3% (no "%": the label says it).
+  const [rate, setRate] = useState(
+    formatInvestmentRate(settings.defaultInvestmentRatePpm).slice(0, -1),
+  );
   const [saved, setSaved] = useState("");
   const [error, setError] = useState("");
   const [test, setTest] = useState<FolderTestResponse | null>(null);
@@ -36,6 +44,7 @@ export function SettingsForm({ settings }: { settings: SettingsResponse }) {
     oneDriveFolder: useRef<HTMLInputElement>(null),
     cashDifferenceLimitCents: useRef<HTMLInputElement>(null),
     dueSoonDays: useRef<HTMLInputElement>(null),
+    defaultInvestmentRatePpm: useRef<HTMLInputElement>(null),
   } satisfies Record<Field, unknown>;
   const folderFromEnv = settings.oneDriveFolderSource === "env";
 
@@ -58,6 +67,8 @@ export function SettingsForm({ settings }: { settings: SettingsResponse }) {
       // Início shows the backup state and the folder check: refresh them.
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.backupStatus });
       void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.health });
+      // FR-36: a new default changes the reserve of the open days on Fechamento.
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.cashClosing });
       setError("");
       setSaved("Configurações salvas.");
       refs.oneDriveFolder.current?.focus();
@@ -91,10 +102,19 @@ export function SettingsForm({ settings }: { settings: SettingsResponse }) {
     }
     // NaN for anything but digits: the shared schema then gives its pt-BR message.
     const dayCount = /^\s*\d+\s*$/.test(days) ? Number(days) : Number.NaN;
+    const ratePpm = parseInvestmentRateInput(rate);
+    if (ratePpm === null) {
+      fail(
+        "Taxa padrão de investimento inválida: digite de 0 a 100, por exemplo 3 ou 3,5.",
+        "defaultInvestmentRatePpm",
+      );
+      return;
+    }
     const parsed = settingsInputSchema.safeParse({
       oneDriveFolder: folder,
       cashDifferenceLimitCents: cents,
       dueSoonDays: dayCount,
+      defaultInvestmentRatePpm: ratePpm,
     });
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
@@ -202,6 +222,32 @@ export function SettingsForm({ settings }: { settings: SettingsResponse }) {
               Contas que vencem de hoje até esse número de dias (0 a {MAX_DUE_SOON_DAYS}).
             </p>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="p-4 pb-2">
+          <CardTitle className="text-base">Reserva para investimentos</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-1.5 p-4 pt-0">
+          <Label htmlFor="settings-investment-rate">
+            {SETTING_LABELS.defaultInvestmentRatePpm} (%)
+          </Label>
+          <Input
+            id="settings-investment-rate"
+            ref={refs.defaultInvestmentRatePpm}
+            inputMode="decimal"
+            className="w-28 text-right tabular-nums"
+            value={rate}
+            aria-describedby="settings-investment-rate-help"
+            onChange={(event) => setRate(event.target.value)}
+            onFocus={(event) => event.target.select()}
+          />
+          <p id="settings-investment-rate-help" className="text-sm text-muted-foreground">
+            Parte do líquido de cada dia separada para investimentos. Vale para os dias abertos sem
+            taxa própria; os dias fechados mantêm a taxa com que foram fechados. A taxa de um dia
+            pode ser mudada no Fechamento.
+          </p>
         </CardContent>
       </Card>
 

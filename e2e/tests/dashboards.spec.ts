@@ -140,13 +140,15 @@ test("FR-24: this month against the same days of October, keyboard-first", async
       "+11,5%",
       "R$ 1.400,00",
     ]);
-    // RN-10: 2.500,00 − 0 − 1.450,00 against 2.000,00 − 0 − 1.300,00; sangrias stay out.
+    // RN-10: 2.500,00 − 0 − 75,00 (reserve, RN-16: 3% of each day's net) − 1.450,00 against
+    // 2.000,00 − 0 − 60,00 − 1.300,00; October complete: 2.500,00 − 75,00 − 1.400,00.
+    // Sangrias stay out.
     await expect(cells("Saldo")).toHaveText([
       "Saldo",
-      "R$ 1.050,00",
-      "R$ 700,00",
-      "+50,0%",
-      "R$ 1.100,00",
+      "R$ 975,00",
+      "R$ 640,00",
+      "+52,3%",
+      "R$ 1.025,00",
     ]);
     await expect(page.getByText("o mês anterior não teve valor nesses dias")).toBeVisible();
     const chart = page.getByRole("img", {

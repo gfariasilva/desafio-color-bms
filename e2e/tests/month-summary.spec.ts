@@ -121,8 +121,10 @@ test("FR-22 / FR-23: fixed expenses and the monthly summary add up, keyboard-fir
   await expect(page.getByTestId("summary-general")).toHaveText("R$ 300,00");
   await expect(page.getByTestId("summary-fixed")).toHaveText("R$ 1.587,43");
   await expect(page.getByTestId("summary-total-expenses")).toHaveText("R$ 1.887,43");
-  // RN-10: 2.500,00 − 0,00 − 1.887,43; the R$ 500,00 sangria is not in it.
-  await expect(page.getByTestId("summary-balance")).toHaveText("R$ 612,57");
+  // RN-16: 3% of the day's net of R$ 2.500,00.
+  await expect(page.getByTestId("summary-investment-reserve")).toHaveText("R$ 75,00");
+  // RN-10: 2.500,00 − 0,00 − 75,00 − 1.887,43; the R$ 500,00 sangria is not in it.
+  await expect(page.getByTestId("summary-balance")).toHaveText("R$ 537,57");
 
   // Each line opens its report for the same month.
   await page.getByRole("link", { name: "(−) Total despesas fixas" }).focus();

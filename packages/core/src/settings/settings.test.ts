@@ -21,15 +21,29 @@ const valid = {
   oneDriveFolder: "C:\\Users\\dono\\OneDrive\\Color",
   cashDifferenceLimitCents: 0,
   dueSoonDays: 3,
+  defaultInvestmentRatePpm: 30000,
 };
 
 describe("FR-33: settings defaults", () => {
-  it("FR-33: the cash-difference limit defaults to R$ 0,00 and the due-soon window to 3 days", () => {
+  it("FR-33: the cash-difference limit defaults to R$ 0,00, the due-soon window to 3 days and the investment rate to 3% (RN-12)", () => {
     expect(DEFAULT_SETTINGS).toEqual({
       oneDriveFolder: null,
       cashDifferenceLimitCents: 0,
       dueSoonDays: 3,
+      defaultInvestmentRatePpm: 30000,
     });
+  });
+
+  it("FR-33 / FR-36: the default investment rate goes from 0% to 100%", () => {
+    expect(
+      settingsInputSchema.safeParse({ ...valid, defaultInvestmentRatePpm: 40000 }).success,
+    ).toBe(true);
+    expect(
+      messages(settingsInputSchema.safeParse({ ...valid, defaultInvestmentRatePpm: 1_000_001 })),
+    ).toEqual(["Taxa padrão de investimento inválida: use de 0% a 100%."]);
+    expect(
+      messages(settingsInputSchema.safeParse({ ...valid, defaultInvestmentRatePpm: -1 })),
+    ).toEqual(["Taxa padrão de investimento inválida: use de 0% a 100%."]);
   });
 });
 
@@ -172,6 +186,28 @@ describe("FR-33: folderTestMessage (clear pt-BR errors for Testar)", () => {
 });
 
 describe("FR-18: settings in the audit log", () => {
+  it("FR-18 / FR-36: the default investment rate shows as a percent", () => {
+    expect(
+      describeAuditChanges(
+        { defaultInvestmentRatePpm: 30000 },
+        { defaultInvestmentRatePpm: 40000 },
+      ),
+    ).toEqual([
+      {
+        field: "defaultInvestmentRatePpm",
+        label: "Taxa padrão de investimento",
+        before: "3,00%",
+        after: "4,00%",
+      },
+    ]);
+  });
+
+  it("FR-18 / FR-36: a day's investment rate shows as a percent", () => {
+    expect(describeAuditChanges({ investmentRatePpm: null }, { investmentRatePpm: 50000 })).toEqual(
+      [{ field: "investmentRatePpm", label: "Taxa de investimento", before: "—", after: "5,00%" }],
+    );
+  });
+
   it("FR-18: shows setting changes with pt-BR labels and R$ for the limit", () => {
     expect(
       describeAuditChanges(

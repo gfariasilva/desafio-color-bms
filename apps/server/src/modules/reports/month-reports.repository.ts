@@ -18,6 +18,7 @@ import { listCategories } from "../categories/categories.repository";
 import { listExpenseSubcategories } from "../expense-subcategories/expense-subcategories.repository";
 import { listGeneralExpensesOfMonth } from "../expenses/expenses.repository";
 import { selectFixedExpenses } from "../fixed-expenses/fixed-expenses.repository";
+import { investmentRatesBetween } from "../investment-reserve/investment-reserve.repository";
 import { listPaymentItems } from "../payments/payment-lists.repository";
 
 /**
@@ -49,7 +50,10 @@ function monthIncomeRows(db: AppDatabase, yearMonth: YearMonth): MonthIncomeRow[
   );
 }
 
-/** FR-20: Relatório Mês – Entradas. `today` ends the grid of the current month. */
+/**
+ * FR-20: Relatório Mês – Entradas. `today` ends the grid of the current month. RN-16: each
+ * day's reserve uses its stored rate, else the current default.
+ */
 export function getMonthIncome(
   db: AppDatabase,
   yearMonth: YearMonth,
@@ -62,6 +66,7 @@ export function getMonthIncome(
     tabs: listCategories(db, "sale"),
     methods: listPaymentItems(db, "payment_method"),
     rows: monthIncomeRows(db, yearMonth),
+    investmentRates: investmentRatesBetween(db, `${yearMonth}-01`, `${yearMonth}-31`),
   });
 }
 

@@ -74,6 +74,13 @@ function MonthSummaryCard({ summary, inProgress }: { summary: MonthSummary; inPr
           <CashLine label={link("entradas", "(−) Taxas de maquininha")} testId="summary-fee">
             {formatCents(summary.feeCents)}
           </CashLine>
+          {/* RN-16 / RN-10: a calculation, not an expense: outside the total below. */}
+          <CashLine
+            label={link("entradas", "(−) Reserva para investimentos")}
+            testId="summary-investment-reserve"
+          >
+            {formatCents(summary.investmentReserveCents)}
+          </CashLine>
           <CashLine
             label={link("despesas-gerais", "(−) Total despesas gerais")}
             testId="summary-general"
@@ -109,7 +116,8 @@ function MonthSummaryCard({ summary, inProgress }: { summary: MonthSummary; inPr
       </Card>
       <p className="mt-2 text-muted-foreground">
         {inProgress ? "Mês em andamento: valores até hoje. " : ""}
-        As sangrias não entram no saldo (movimentação interna), nem as despesas fixas pendentes.
+        As sangrias não entram no saldo (movimentação interna), nem as despesas fixas pendentes. A
+        reserva para investimentos é só um cálculo: não é despesa nem sai do caixa.
       </p>
     </section>
   );

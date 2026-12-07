@@ -62,8 +62,9 @@ Dinheiro **retirado** da gaveta que **não é despesa** (ex.: levar para o banco
 1. Conte o dinheiro da gaveta.
 2. **Saldo inicial do caixa**: é o valor salvo em Vendas de manhã. Se não foi salvo, vem sugerido com o dinheiro contado no último fechamento; confira (tecle **Enter** para salvar, ou siga com **Tab**: o fechamento grava o valor). Para mudar um valor salvo, tecle **F2**. (No **primeiro dia** de uso, digite à mão.) Se aparecer o aviso **"Diferente do dinheiro contado no fechamento de …"**, confira: o valor salvo não bate com a última contagem (por exemplo, um dia anterior foi reaberto e fechado de novo).
 3. Ao lado, em **Total do dia por forma de pagamento**, confira cada forma (e cada maquininha) com o aplicativo da PagSeguro, do Mercado Pago ou do banco. Se uma não bater, clique em **Ver relatório do dia** para achar a venda errada e em **Corrigir vendas** para corrigi-la (abre Vendas no mesmo dia). Um estorno conta no dia em que foi registrado, então pode não aparecer no mesmo dia no aplicativo da maquininha. Num dia já fechado, o botão vira **Ver vendas**: para corrigir, reabra o dia primeiro.
-4. Digite o **Dinheiro contado** → **Enter**.
-5. Se aparecer **diferença**: confira a contagem. Se estiver certa, escreva uma **observação** (ex.: "troco dado a mais") e tecle **Enter** de novo ("Fechar mesmo assim").
+4. Abaixo, em **Reserva para investimentos**, confira a **Taxa do dia** (vem com a taxa padrão, 3%). Para usar outra taxa só neste dia, digite (ex.: `5` ou `3,5`) e tecle **Enter**; **Usar taxa padrão** volta à taxa de Configurações. A reserva é só um cálculo: não sai do caixa. Ao fechar, a taxa fica gravada no dia; para mudá-la depois, reabra o dia.
+5. Digite o **Dinheiro contado** → **Enter**.
+6. Se aparecer **diferença**: confira a contagem. Se estiver certa, escreva uma **observação** (ex.: "troco dado a mais") e tecle **Enter** de novo ("Fechar mesmo assim").
 
 Depois de fechado, o dia não aceita mudanças. O sistema faz sozinho o **backup no OneDrive** e grava a planilha do dia em `<pasta do OneDrive>\AAAA\MM - Mês\Diária AAAA-MM-DD.xlsx` (ex.: `2026\11 - Novembro\Diária 2026-11-18.xlsx`). Se reabrir e fechar o dia de novo, a planilha é substituída pela versão corrigida. Na mesma pasta fica a **planilha do mês**, `Mensal AAAA-MM.xlsx` (ex.: `Mensal 2026-11.xlsx`), atualizada a cada dia fechado. As planilhas são só para consulta: o que for mudado nelas não volta para o sistema.
 
@@ -71,6 +72,7 @@ Depois de fechado, o dia não aceita mudanças. O sistema faz sozinho o **backup
 
 - **Pasta do OneDrive**: onde ficam os backups. Mudou a pasta? Digite o caminho, clique em **Testar** (deve aparecer "Pasta OK") e tecle **Enter** para salvar.
 - **Limite da diferença de caixa** e **antecedência das contas a vencer**: os avisos da tela inicial.
+- **Taxa padrão de investimento**: a parte do líquido de cada dia separada para investimentos (3% no início). Vale para os dias abertos sem taxa própria; os dias já fechados ficam com a taxa com que foram fechados.
 
 ## Reabrir um dia (Alt+5)
 
@@ -82,7 +84,7 @@ Totais por aba e por forma de pagamento, despesas, sangrias e o fechamento. Dura
 
 ## Conferir o mês (Alt+6 → Resumo mensal)
 
-Escolha o **Mês**. O resumo mostra a entrada mensal, as taxas, as despesas gerais e fixas e o **saldo mensal**. Clique numa linha para ver o relatório dela. Em **Mês – Despesas fixas**, cada conta aparece com o valor pago e a data. Uma conta conta no mês em que foi **paga**: a Luz de outubro paga em novembro aparece em novembro com "ref. 10/2026". As sangrias e as contas pendentes não entram no saldo.
+Escolha o **Mês**. O resumo mostra a entrada mensal, as taxas, a **reserva para investimentos** (a soma das reservas dos dias), as despesas gerais e fixas e o **saldo mensal**, que já desconta a reserva. Clique numa linha para ver o relatório dela. Em **Mês – Despesas fixas**, cada conta aparece com o valor pago e a data. Uma conta conta no mês em que foi **paga**: a Luz de outubro paga em novembro aparece em novembro com "ref. 10/2026". As sangrias e as contas pendentes não entram no saldo.
 
 A planilha `Mensal AAAA-MM.xlsx` tem as mesmas contas, em 4 abas: **Entradas**, **Despesas gerais**, **Despesas fixas** e **Resumo**. Na aba Resumo, a linha **Situação** diz se ela é a **versão parcial** (mês aberto: muda a cada dia fechado) ou a **versão final** (gravada quando o mês é fechado em Fechamento › Fechamento do mês). A versão parcial também soma os dias do mês ainda abertos (ex.: as vendas de hoje), então pode mudar até esses dias serem fechados. Se o mês for reaberto, a planilha volta a ser a versão parcial; ao fechar o mês de novo, a versão final é substituída. A versão final mostra as contas como estavam no fechamento: uma conta do mês paga depois continua "Pendente" nela (veja o relatório do mês no sistema).
 

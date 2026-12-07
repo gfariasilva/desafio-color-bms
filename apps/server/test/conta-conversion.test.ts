@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { CONTA_CONVERSION_REASON, fixedExpenseSchema } from "@color-bms/core";
+import {
+  CONTA_CONVERSION_REASON,
+  fixedExpenseSchema,
+  settingsResponseSchema,
+} from "@color-bms/core";
 import { closeDay, closeMonth, createSale, TODAY, useSalesApp } from "./sales-fixture";
 import { closeDayWithCount, dayAudit, getCashClosing } from "./cash-closing-fixture";
 import { createCashWithdrawal, getDayCashWithdrawals } from "./cash-withdrawals-fixture";
@@ -110,6 +114,40 @@ describe("#13: convert the pilot's CONTA: sangrias", () => {
     });
 
     expect((await getContaCandidates(ctx)).withdrawals).toHaveLength(0);
+  });
+
+  it("FR-36: the re-closing keeps the rate the day was closed with, not a new default", async () => {
+    const { conta } = await closedDayWithConta();
+    expect((await getCashClosing(ctx, DAY)).investmentReserve.ratePpm).toBe(30000);
+
+    // FR-33: the default changes to 4% after the day was closed at 3%.
+    const current = settingsResponseSchema.parse(
+      (await ctx.app.inject({ method: "GET", url: "/api/settings" })).json(),
+    );
+    const saved = await ctx.app.inject({
+      method: "PUT",
+      url: "/api/settings",
+      payload: {
+        oneDriveFolder: current.oneDriveFolder,
+        cashDifferenceLimitCents: current.cashDifferenceLimitCents,
+        dueSoonDays: current.dueSoonDays,
+        defaultInvestmentRatePpm: 40000,
+      },
+    });
+    expect(saved.statusCode, saved.body).toBe(200);
+
+    const luz = await fixedEntry(ctx, "Luz");
+    const response = await postConvert(ctx, conta.id, {
+      target: "existing",
+      fixedExpenseId: luz.id,
+    });
+    expect(response.statusCode, response.body).toBe(200);
+
+    const after = await getCashClosing(ctx, DAY);
+    expect(after.status).toBe("closed");
+    expect(after.investmentReserve).toMatchObject({ ratePpm: 30000, ownRatePpm: 30000 });
+    const days = await dayAudit(ctx);
+    expect(days.at(-1)).toMatchObject({ action: "close", after: { investmentRatePpm: 30000 } });
   });
 
   it("#13: into a new one-off bill of the sangria's month, on an open day", async () => {

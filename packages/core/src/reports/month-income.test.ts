@@ -4,6 +4,9 @@ import type { PaymentMethod } from "../payments/payment-methods";
 import { calculateSaleAmounts } from "../sales/sale-amounts";
 import { buildMonthIncome, monthReportDays, type MonthIncomeRow } from "./month-income";
 
+/** RN-16: no day has a rate of its own; every day uses the default of 3%. */
+const DEFAULT_RATES = { defaultRatePpm: 30000, stored: [] };
+
 const tabs: SaleCategory[] = [
   { id: 1, name: "Toner", order: 1, active: true },
   { id: 2, name: "Papelaria", order: 2, active: true },
@@ -66,6 +69,7 @@ describe("monthReportDays (FR-20 grid rows)", () => {
 describe("buildMonthIncome (FR-20, RN-06)", () => {
   it("RN-06: monthly income sums the gross of sales and refunds", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -82,6 +86,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("RN-06: fees = Σ fee and net = monthly income − fees", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -100,6 +105,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("FR-20: totals per payment method (gross, fee, net), in display order", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -127,6 +133,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("FR-20: an inactive tab or method with sales in the month is listed", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -140,6 +147,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("FR-20: the grid has the gross of each tab on each day, and each day's total", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -160,6 +168,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("FR-20: only rows dated in the month count", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -182,6 +191,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
       if (day % 5 === 0) rows.push(row(date, 2, 10, -500));
     }
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-10",
       today: "2026-11-18",
       tabs,
@@ -209,6 +219,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("FR-20: a row dated after today still shows on the grid (the totals always add up)", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -221,6 +232,7 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
 
   it("FR-20: an empty month is all zeros", () => {
     const income = buildMonthIncome({
+      investmentRates: DEFAULT_RATES,
       yearMonth: "2026-11",
       today: "2026-11-18",
       tabs,
@@ -229,5 +241,56 @@ describe("buildMonthIncome (FR-20, RN-06)", () => {
     });
     expect(income.total).toEqual({ grossCents: 0, feeCents: 0, netCents: 0 });
     expect(income.tabs.map((tab) => tab.name)).toEqual(["Toner", "Papelaria", "Xerox"]);
+  });
+
+  it("FR-20: the month reserve = Σ day reserves (RN-16), each day with its own rate", () => {
+    const income = buildMonthIncome({
+      yearMonth: "2026-11",
+      today: "2026-11-18",
+      tabs,
+      methods,
+      investmentRates: {
+        defaultRatePpm: 40000,
+        // 02/11 closed at 3%; 03/11 changed to 5%; 04/11 has no rate (current default, 4%).
+        stored: [
+          { date: "2026-11-02", ratePpm: 30000 },
+          { date: "2026-11-03", ratePpm: 50000 },
+        ],
+      },
+      rows: [
+        // RN-16 example: net R$ 1.234,55 → R$ 37,04 at 3%.
+        row("2026-11-02", 1, 10, 100000),
+        row("2026-11-02", 2, 12, 23834, 379),
+        row("2026-11-03", 1, 10, 100000),
+        row("2026-11-04", 1, 10, 100000),
+        // A day of refunds only: net −R$ 50,00 → R$ 0,00.
+        row("2026-11-05", 1, 10, -5000),
+      ],
+    });
+    const day = (date: string) => income.days.find((d) => d.date === date)!;
+    expect(day("2026-11-02")).toMatchObject({
+      netCents: 123455,
+      investmentRatePpm: 30000,
+      investmentReserveCents: 3704,
+    });
+    expect(day("2026-11-03")).toMatchObject({
+      investmentRatePpm: 50000,
+      investmentReserveCents: 5000,
+    });
+    expect(day("2026-11-04")).toMatchObject({
+      investmentRatePpm: 40000,
+      investmentReserveCents: 4000,
+    });
+    expect(day("2026-11-05")).toMatchObject({ netCents: -5000, investmentReserveCents: 0 });
+    // A day without sales: net 0, reserve 0, with the rate it would use.
+    expect(day("2026-11-01")).toMatchObject({
+      netCents: 0,
+      investmentRatePpm: 40000,
+      investmentReserveCents: 0,
+    });
+    expect(income.investmentReserveCents).toBe(3704 + 5000 + 4000 + 0);
+    expect(income.investmentReserveCents).toBe(
+      income.days.reduce((sum, d) => sum + d.investmentReserveCents, 0),
+    );
   });
 });

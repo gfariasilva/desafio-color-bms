@@ -109,6 +109,18 @@ function report(date: string, closed: boolean): DayReportResponse {
     ],
     withdrawalsTotalCents: 30000,
     cash: { cashSalesCents: 2500, tillExpensesCents: 4500, withdrawalsCents: 30000 },
+    // FR-36 / RN-16: net R$ 169,31 at 3% → R$ 5,08 (5,0793).
+    investmentReserve: {
+      date,
+      netCents: 16931,
+      ratePpm: 30000,
+      ownRatePpm: closed ? 30000 : null,
+      defaultRatePpm: 30000,
+      reserveCents: 508,
+      readOnly: closed
+        ? "Dia 18/11/2026 fechado: para mudar a taxa de investimento, é preciso reabrir o dia."
+        : null,
+    },
     closing: closed
       ? {
           openingCashCents: 50000,
@@ -177,6 +189,15 @@ describe("FR-19: Relatórios › Dia", () => {
     expect(screen.getByTestId("day-total-gross")).toHaveTextContent("R$ 175,00");
     expect(screen.getByTestId("day-total-fee")).toHaveTextContent("R$ 5,69");
     expect(screen.getByTestId("day-total-net")).toHaveTextContent("R$ 169,31");
+  });
+
+  it("FR-36: shows 'Reserva para investimentos (3%)' with the day's reserve (RN-16)", async () => {
+    renderAt("/relatorios/dia");
+    const section = await screen.findByRole("region", { name: "Reserva para investimentos" });
+    expect(within(section).getByText("Reserva para investimentos (3%)")).toBeInTheDocument();
+    expect(screen.getByTestId("day-investment-reserve")).toHaveTextContent("R$ 5,08");
+    // Today is closed in this fixture: the rate was stamped at the closing.
+    expect(within(section).getByText(/Taxa gravada no fechamento/)).toBeInTheDocument();
   });
 
   it("FR-19: lists the day's expenses, fixed ones included, and the sangrias", async () => {
