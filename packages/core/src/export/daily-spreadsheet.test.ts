@@ -95,6 +95,8 @@ const generalExpense: Expense = {
   expenseCategoryId: 3,
   expenseCategoryName: "Alimentação",
   expenseCategoryOrder: 3,
+  expenseSubcategoryId: 21,
+  expenseSubcategoryName: "Lanches",
   description: "Lanche",
   amountCents: 1850,
   paymentMeans: "cash",
@@ -253,6 +255,7 @@ describe("FR-28: the daily spreadsheet layout (spec §7.3)", () => {
     const saidas = sheet(buildDailySpreadsheet(report, salesTabs).sheets, "Saídas");
     expect(row(saidas, "Alimentação").cells).toEqual([
       { kind: "text", value: "Alimentação" },
+      { kind: "text", value: "Lanches" },
       { kind: "text", value: "Lanche" },
       { kind: "text", value: "Dinheiro" },
       { kind: "text", value: "Sim" },
@@ -260,6 +263,7 @@ describe("FR-28: the daily spreadsheet layout (spec §7.3)", () => {
     ]);
     expect(row(saidas, "Despesa fixa").cells).toEqual([
       { kind: "text", value: "Despesa fixa" },
+      { kind: "text", value: "" },
       { kind: "text", value: "Empréstimo Banco X (parcela 4/12)" },
       { kind: "text", value: "Transferência/Débito em conta" },
       { kind: "text", value: "Não" },
@@ -271,6 +275,29 @@ describe("FR-28: the daily spreadsheet layout (spec §7.3)", () => {
     expect(textOf(withdrawal.cells[1])).toBe("Banco");
     expect(centsOf(withdrawal)).toEqual([20000]);
     expect(centsOf(row(saidas, "Total das sangrias"))).toEqual([20000]);
+  });
+
+  it("FR-19 / §7.3: Saídas has the Subcategoria column after Categoria, empty without one", () => {
+    const { report, salesTabs } = makeReport();
+    const withoutSubcategory = {
+      ...report,
+      expenses: report.expenses.map((e) => ({
+        ...e,
+        expenseSubcategoryId: null,
+        expenseSubcategoryName: null,
+      })),
+    };
+    const saidas = sheet(buildDailySpreadsheet(withoutSubcategory, salesTabs).sheets, "Saídas");
+    expect(row(saidas, "Categoria").cells.map(textOf)).toEqual([
+      "Categoria",
+      "Subcategoria",
+      "Descrição",
+      "Meio",
+      "Do caixa?",
+      "Valor",
+    ]);
+    expect(textOf(row(saidas, "Alimentação").cells[1])).toBe("");
+    expect(saidas.columnWidths).toHaveLength(6);
   });
 
   it("FR-28: Saídas says so when the day has no expense or sangria", () => {

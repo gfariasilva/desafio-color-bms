@@ -5,6 +5,7 @@ import {
   CATEGORY_ORDER_STALE_MESSAGE,
   CATEGORY_TEXTS,
   categoryNameKey,
+  EXPENSE_SUBCATEGORY_TEXTS,
   type AuditValues,
   type CategoryKind,
   type ExpenseCategory,
@@ -15,6 +16,10 @@ import type { AppDatabase, AppTransaction } from "../../db/client";
 import { BusinessError } from "../../http/route-helpers";
 import { expenseCategories, expenses, saleCategories, sales } from "../../db/schema";
 import { recordAudit } from "../audit/audit.repository";
+import {
+  categoryHasSubcategories,
+  deleteSubcategoriesOfCategory,
+} from "../expense-subcategories/expense-subcategories.repository";
 
 /**
  * FR-14: sale tabs and general-expense categories. Both tables have the same columns,
@@ -225,6 +230,11 @@ export function updateCategory<K extends CategoryKind>(
       after.active = changes.active;
     }
     if (kind === "expense" && changes.group !== undefined && changes.group !== current.group) {
+      // FR-38 / RN-17: only Geral categories have subcategories, so one with any (active or
+      // not) stays in Geral.
+      if (changes.group === "suppliers" && categoryHasSubcategories(tx, id)) {
+        throw new CategoryError(409, EXPENSE_SUBCATEGORY_TEXTS.categoryHasSubcategories);
+      }
       set.group = changes.group;
       before.group = current.group;
       after.group = changes.group;
@@ -282,7 +292,10 @@ export function reorderCategories<K extends CategoryKind>(
   return listCategories(db, kind);
 }
 
-/** FR-14: deletes a category that was never used; otherwise blocks and suggests deactivating. */
+/**
+ * FR-14: deletes a category that was never used; otherwise blocks and suggests deactivating.
+ * An expense category's subcategories (FR-38) are deleted with it, each audited.
+ */
 export function deleteCategory(
   db: AppDatabase,
   kind: CategoryKind,
@@ -297,6 +310,7 @@ export function deleteCategory(
       throw new CategoryError(409, CATEGORY_TEXTS[kind].inUse, CATEGORY_IN_USE_CODE);
     }
 
+    if (kind === "expense") deleteSubcategoriesOfCategory(tx, id, now);
     tx.delete(table).where(eq(table.id, id)).run();
     closeOrderGap(tx, kind, current.sortOrder);
     recordAudit(

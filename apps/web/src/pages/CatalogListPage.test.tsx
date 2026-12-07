@@ -2,7 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CardMachine, ExpenseCategory, PaymentMethod, SaleCategory } from "@color-bms/core";
+import type {
+  CardMachine,
+  ExpenseCategory,
+  ExpenseSubcategory,
+  PaymentMethod,
+  SaleCategory,
+} from "@color-bms/core";
 import { AppRoutes, ROUTER_FUTURE } from "@/App";
 
 function renderAt(path: string) {
@@ -25,6 +31,10 @@ const saleTabs: SaleCategory[] = [
 const expenseCategories: ExpenseCategory[] = [
   { id: 1, name: "Alimentação", group: "general", order: 1, active: true },
   { id: 2, name: "Kalunga", group: "suppliers", order: 2, active: true },
+];
+
+const expenseSubcategories: ExpenseSubcategory[] = [
+  { id: 5, expenseCategoryId: 1, name: "Lanches", order: 1, active: true },
 ];
 
 const paymentMethods: PaymentMethod[] = [
@@ -74,6 +84,11 @@ beforeEach(() => {
     if (method === "GET") {
       if (url.startsWith("/api/payment-methods")) {
         return new Response(JSON.stringify({ paymentMethods }), { status: 200 });
+      }
+      if (url.startsWith("/api/expense-subcategories")) {
+        return new Response(JSON.stringify({ subcategories: expenseSubcategories }), {
+          status: 200,
+        });
       }
       if (url.startsWith("/api/card-machines")) {
         return new Response(JSON.stringify({ cardMachines }), { status: 200 });
@@ -248,6 +263,53 @@ describe("Cadastros (FR-14)", () => {
           method: "POST",
           url: "/api/expense-categories",
           body: { name: "Tilibra", group: "suppliers" },
+        },
+      ]),
+    );
+  });
+});
+
+describe("Subcategorias de despesa (FR-38)", () => {
+  it("FR-38: only Geral categories have a Subcategorias button, with their count", async () => {
+    renderAt("/cadastros/categorias-despesa");
+    expect(
+      await screen.findByRole("button", { name: "Subcategorias de Alimentação" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Subcategorias de Kalunga" })).toBeNull();
+    expect(await screen.findByText(/1 subcategoria$/)).toBeInTheDocument();
+  });
+
+  it("FR-38: manages a category's subcategories in place; duplicates are blocked inside the category", async () => {
+    writeResponse = () =>
+      new Response(
+        JSON.stringify({ id: 6, expenseCategoryId: 1, name: "Bebidas", order: 2, active: true }),
+        { status: 201 },
+      );
+    renderAt("/cadastros/categorias-despesa");
+    const toggle = await screen.findByRole("button", { name: "Subcategorias de Alimentação" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    const field = await screen.findByLabelText("Nova subcategoria em Alimentação");
+    expect(field).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Renomear Lanches" })).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: "LANCHES" } });
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    expect(
+      await screen.findByText("Já existe uma subcategoria com esse nome nesta categoria."),
+    ).toBeInTheDocument();
+    expect(writes()).toEqual([]);
+
+    fireEvent.change(field, { target: { value: "Bebidas" } });
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        {
+          method: "POST",
+          url: "/api/expense-subcategories",
+          body: { expenseCategoryId: 1, name: "Bebidas" },
         },
       ]),
     );

@@ -68,6 +68,8 @@ function report(date: string, closed: boolean): DayReportResponse {
         expenseCategoryId: 6,
         expenseCategoryName: "Abastecimento moto",
         expenseCategoryOrder: 6,
+        expenseSubcategoryId: 4,
+        expenseSubcategoryName: "Gasolina comum",
         description: "gasolina",
         amountCents: 4500,
         paymentMeans: "cash",
@@ -182,6 +184,11 @@ describe("FR-19: Relatórios › Dia", () => {
     const expenses = await screen.findByRole("table", { name: "Saídas do dia" });
     expect(within(expenses).getByText("Abastecimento moto")).toBeInTheDocument();
     expect(within(expenses).getByText("gasolina")).toBeInTheDocument();
+    // FR-19: the subcategory, when there is one.
+    expect(
+      within(expenses).getByRole("columnheader", { name: "Subcategoria" }),
+    ).toBeInTheDocument();
+    expect(within(expenses).getByText("Gasolina comum")).toBeInTheDocument();
     expect(within(expenses).getByText("Despesa fixa")).toBeInTheDocument();
     expect(within(expenses).getByText("Luz")).toBeInTheDocument();
     expect(screen.getByTestId("expenses-total")).toHaveTextContent("R$ 165,00");

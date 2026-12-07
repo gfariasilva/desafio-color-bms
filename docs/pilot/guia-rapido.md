@@ -40,6 +40,8 @@ O estorno entra no dia de **hoje**, com valor negativo. **Depois, volte a Data p
 
 1. **Valor** → **Categoria** → **Meio de pagamento** → **Descrição** (opcional) → **Enter**.
 2. Pagou com o **dinheiro da gaveta**? Deixe marcado **"Pago com dinheiro do caixa"** (só vale com Dinheiro).
+3. **Subcategoria** (opcional): aparece logo depois da Categoria quando ela tem subcategorias (ex.: **Limpeza** em "Despesas gerais (loja)"). Se não quiser detalhar, deixe "Sem subcategoria". O total da categoria não muda; o relatório do mês mostra quanto foi para cada subcategoria.
+4. Para criar, renomear ou desativar subcategorias: **Cadastros › Categorias de despesa**, botão **Subcategorias** na linha da categoria (só no grupo Geral).
 
 ## Sangria (Alt+3, mais abaixo)
 

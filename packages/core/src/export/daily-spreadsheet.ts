@@ -136,6 +136,8 @@ function saidasSheet(report: DayReportResponse): SpreadsheetSheet {
     ...report.expenses.map((expense) =>
       row("normal", [
         text(expense.expenseCategoryName),
+        // FR-19 / RN-17: the subcategory, when there is one.
+        text(expense.expenseSubcategoryName ?? ""),
         text(expense.description ?? ""),
         text(EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans]),
         yesNo(expense.paidFromTill),
@@ -146,6 +148,7 @@ function saidasSheet(report: DayReportResponse): SpreadsheetSheet {
     ...report.fixedExpenses.map((expense) =>
       row("normal", [
         text("Despesa fixa"),
+        text(""),
         text(
           expense.installmentNumber !== null && expense.installmentsTotal !== null
             ? `${expense.label} (parcela ${expense.installmentNumber}/${expense.installmentsTotal})`
@@ -163,6 +166,7 @@ function saidasSheet(report: DayReportResponse): SpreadsheetSheet {
       text(withdrawal.note ?? ""),
       null,
       null,
+      null,
       cents(withdrawal.amountCents),
     ]),
   );
@@ -170,11 +174,22 @@ function saidasSheet(report: DayReportResponse): SpreadsheetSheet {
     row("title", [text(SAIDAS_SHEET), date(report.date)]),
     BLANK_ROW,
     row("section", [text("Despesas do dia")]),
-    row("header", ["Categoria", "Descrição", "Meio", "Do caixa?", "Valor"].map(text)),
+    row(
+      "header",
+      ["Categoria", "Subcategoria", "Descrição", "Meio", "Do caixa?", "Valor"].map(text),
+    ),
     ...(expenseRows.length > 0 ? expenseRows : [row("normal", [text("Nenhuma despesa no dia.")])]),
-    row("total", [text("Total das despesas"), null, null, null, cents(report.expensesTotalCents)]),
+    row("total", [
+      text("Total das despesas"),
+      null,
+      null,
+      null,
+      null,
+      cents(report.expensesTotalCents),
+    ]),
     row("normal", [
       text("Pagas com dinheiro do caixa"),
+      null,
       null,
       null,
       null,
@@ -182,7 +197,7 @@ function saidasSheet(report: DayReportResponse): SpreadsheetSheet {
     ]),
     BLANK_ROW,
     row("section", [text("Sangrias")]),
-    row("header", [text("Hora"), text("Observação"), null, null, text("Valor")]),
+    row("header", [text("Hora"), text("Observação"), null, null, null, text("Valor")]),
     ...(withdrawalRows.length > 0
       ? withdrawalRows
       : [row("normal", [text("Nenhuma sangria no dia.")])]),
@@ -191,10 +206,11 @@ function saidasSheet(report: DayReportResponse): SpreadsheetSheet {
       null,
       null,
       null,
+      null,
       cents(report.withdrawalsTotalCents),
     ]),
   ];
-  return { name: SAIDAS_SHEET, columnWidths: [28, 40, 28, 10, 14], rows };
+  return { name: SAIDAS_SHEET, columnWidths: [28, 22, 40, 28, 10, 14], rows };
 }
 
 function differenceLabel(differenceCents: number): string {

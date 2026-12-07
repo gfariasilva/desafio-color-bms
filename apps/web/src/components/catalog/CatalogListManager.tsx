@@ -1,12 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ListTree, Pencil, Trash2 } from "lucide-react";
 import {
   CATEGORY_IN_USE_CODE,
   CATEGORY_TEXTS,
   createSaleCategoryInputSchema,
   EXPENSE_CATEGORY_GROUP_LABELS,
   EXPENSE_CATEGORY_GROUPS,
+  EXPENSE_SUBCATEGORY_TEXTS,
   findCategoryWithSameName,
   MACHINE_USAGE_LABELS,
   MACHINE_USAGES,
@@ -35,12 +44,26 @@ import { api, ApiError, QUERY_KEYS } from "@/lib/api";
 import { categoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 
-/** The master-data lists this component manages: FR-14 categories and FR-15 payment lists. */
+/** The master-data lists with a page of their own: FR-14 categories and FR-15 payment lists. */
 export type CatalogListKind = CategoryKind | PaymentListKind;
+
+/** Every list this component manages: the pages' lists plus FR-38 subcategories (nested). */
+type ManagedListKind = CatalogListKind | "expense_subcategory";
+
+/** The Geral category whose subcategories a nested manager shows (FR-38). */
+interface ParentCategory {
+  id: number;
+  name: string;
+}
+
+/** A page's list, or the subcategories of one category, managed inside its row (FR-38). */
+export type CatalogListManagerProps =
+  | { kind: CatalogListKind; parent?: undefined }
+  | { kind: "expense_subcategory"; parent: ParentCategory };
 
 /**
  * One item of any list. Only expense categories have a group; only payment methods have
- * machine usage and installments.
+ * machine usage and installments; only subcategories have their category.
  */
 interface Category {
   id: number;
@@ -48,6 +71,7 @@ interface Category {
   order: number;
   active: boolean;
   group?: ExpenseCategoryGroup;
+  expenseCategoryId?: number;
   machineUsage?: MachineUsage;
   allowsInstallments?: boolean;
 }
@@ -63,6 +87,8 @@ interface CategoryChanges {
 /** The "Nova …" form: the name plus every list's extra fields; each list sends only its own. */
 interface CreateInput {
   name: string;
+  /** FR-38: the category of a new subcategory. */
+  expenseCategoryId?: number;
   group: ExpenseCategoryGroup;
   machineUsage: MachineUsage;
   allowsInstallments: boolean;
@@ -76,7 +102,7 @@ interface CategoryClient {
 }
 
 /** Creates an item with the typed body of its list's API. */
-function createItem(kind: CatalogListKind, input: CreateInput): Promise<unknown> {
+function createItem(kind: ManagedListKind, input: CreateInput): Promise<unknown> {
   const { name } = input;
   switch (kind) {
     case "sale":
@@ -91,11 +117,16 @@ function createItem(kind: CatalogListKind, input: CreateInput): Promise<unknown>
       });
     case "card_machine":
       return api.cardMachines.create({ name });
+    case "expense_subcategory":
+      return api.expenseSubcategories.create({
+        expenseCategoryId: input.expenseCategoryId as number,
+        name,
+      });
   }
 }
 
 /** Updates an item, sending only the fields its list's API accepts (typed per list). */
-function updateItem(kind: CatalogListKind, id: number, changes: CategoryChanges) {
+function updateItem(kind: ManagedListKind, id: number, changes: CategoryChanges) {
   const { name, active } = changes;
   switch (kind) {
     case "sale":
@@ -111,28 +142,32 @@ function updateItem(kind: CatalogListKind, id: number, changes: CategoryChanges)
       });
     case "card_machine":
       return api.cardMachines.update(id, { name, active });
+    case "expense_subcategory":
+      return api.expenseSubcategories.update(id, { name, active });
   }
 }
 
-const CLIENTS: Record<CatalogListKind, CategoryClient> = {
+const CLIENTS: Record<ManagedListKind, CategoryClient> = {
   sale: api.saleCategories,
   expense: api.expenseCategories,
   payment_method: api.paymentMethods,
   card_machine: api.cardMachines,
+  expense_subcategory: api.expenseSubcategories,
 };
 
 /** Error messages shared with the server, from core. */
-const SERVER_TEXTS: Record<CatalogListKind, { duplicate: string }> = {
+const SERVER_TEXTS: Record<ManagedListKind, { duplicate: string }> = {
   ...CATEGORY_TEXTS,
   ...PAYMENT_LIST_TEXTS,
+  expense_subcategory: EXPENSE_SUBCATEGORY_TEXTS,
 };
 
 /**
  * pt-BR texts that differ between the lists. Every noun is feminine (aba, categoria,
- * forma de pagamento, maquininha), so "a", "Ativa" and "Inativa" fit them all.
+ * subcategoria, forma de pagamento, maquininha), so "a", "Ativa" and "Inativa" fit them all.
  */
 const TEXTS: Record<
-  CatalogListKind,
+  ManagedListKind,
   { newLabel: string; noun: string; empty: string; footer: string }
 > = {
   sale: {
@@ -155,6 +190,13 @@ const TEXTS: Record<
     empty: "Nenhuma forma de pagamento cadastrada. Crie a primeira acima.",
     footer:
       "Formas inativas não aparecem no lançamento de vendas, mas continuam nos relatórios. Só é possível excluir uma forma que nunca foi usada (sem taxas nem vendas).",
+  },
+  expense_subcategory: {
+    newLabel: "Nova subcategoria",
+    noun: "subcategoria",
+    empty: "Nenhuma subcategoria. Crie a primeira acima.",
+    footer:
+      "Opcionais: detalham o total da categoria nos relatórios. Inativas não aparecem nos lançamentos; só é possível excluir uma subcategoria que nunca foi usada.",
   },
   card_machine: {
     newLabel: "Nova maquininha",
@@ -194,9 +236,15 @@ interface ListError {
  * Create, rename inline, move up/down, deactivate/reactivate and delete (only if never used).
  * Keyboard: Enter submits, Esc cancels a rename, focus returns to the name field after
  * creating so the next one can be typed right away (NFR-05).
+ *
+ * FR-38: each Geral expense category has a "Subcategorias" button that opens, inside its row,
+ * this same manager for its subcategories (`kind="expense_subcategory"` with `parent`). Their
+ * order is one sequence across all categories, so a move only swaps inside the category.
  */
-export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
+export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
   const client = CLIENTS[kind];
+  const parentId = parent?.id;
+  const newFieldId = parentId === undefined ? `new-${kind}-category` : `new-${kind}-${parentId}`;
   const texts = TEXTS[kind];
   const isPaymentMethod = kind === "payment_method";
   // Same wording as the server's 409, from core.
@@ -205,7 +253,38 @@ export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
   const queryKey = QUERY_KEYS[kind];
 
   const categories = useQuery({ queryKey, queryFn: () => client.list() });
-  const list = categories.data ?? [];
+  // A nested manager shows only its category's subcategories (names are unique inside it).
+  const list = useMemo(
+    () =>
+      (categories.data ?? []).filter(
+        (category) => parentId === undefined || category.expenseCategoryId === parentId,
+      ),
+    [categories.data, parentId],
+  );
+
+  // FR-38: on the expense categories page, the subcategories of each Geral category (count
+  // and nested manager). Same query key as the nested managers and the expense form.
+  const subcategories = useQuery({
+    queryKey: QUERY_KEYS.expense_subcategory,
+    queryFn: api.expenseSubcategories.list,
+    enabled: kind === "expense",
+  });
+  const subcategoryCount = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const sub of subcategories.data ?? []) {
+      counts.set(sub.expenseCategoryId, (counts.get(sub.expenseCategoryId) ?? 0) + 1);
+    }
+    return counts;
+  }, [subcategories.data]);
+  const [openSubcategories, setOpenSubcategories] = useState<ReadonlySet<number>>(new Set());
+  function toggleSubcategories(id: number) {
+    setOpenSubcategories((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   const [newName, setNewName] = useState("");
   const [newGroup, setNewGroup] = useState<ExpenseCategoryGroup>("general");
@@ -228,10 +307,10 @@ export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
   useEffect(() => {
     if (focusRenameId === null) return;
     container.current
-      ?.querySelector<HTMLButtonElement>(`[data-rename-id="${focusRenameId}"]`)
+      ?.querySelector<HTMLButtonElement>(`[data-rename-id="${kind}-${focusRenameId}"]`)
       ?.focus();
     setFocusRenameId(null);
-  }, [focusRenameId]);
+  }, [focusRenameId, kind]);
 
   function closeRename(id: number) {
     setEditing(null);
@@ -241,7 +320,7 @@ export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
   const refresh = () => queryClient.invalidateQueries({ queryKey });
 
   const create = useMutation({
-    mutationFn: (input: CreateInput) => createItem(kind, input),
+    mutationFn: (input: CreateInput) => createItem(kind, { ...input, expenseCategoryId: parentId }),
     onSuccess: async () => {
       setNewName("");
       setFormError(null);
@@ -340,7 +419,16 @@ export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
   }
 
   function move(category: Category, direction: "up" | "down") {
-    const ids = moveCategory(list, category.id, direction);
+    // Subcategories: the whole list goes to the server, each grouped by its category, so the
+    // move swaps with a neighbour of the same category (FR-38).
+    const items =
+      kind === "expense_subcategory"
+        ? (categories.data ?? []).map((item) => ({
+            id: item.id,
+            group: String(item.expenseCategoryId),
+          }))
+        : list;
+    const ids = moveCategory(items, category.id, direction);
     if (ids) reorder.mutate(ids);
   }
 
@@ -362,184 +450,217 @@ export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
   const groupEnds = useMemo(() => {
     const first = new Map<string, number>();
     const last = new Map<string, number>();
-    for (const category of categories.data ?? []) {
+    for (const category of list) {
       const group = category.group ?? "";
       if (!first.has(group)) first.set(group, category.id);
       last.set(group, category.id);
     }
     return { first, last };
-  }, [categories.data]);
+  }, [list]);
 
   function renderRow(category: Category) {
     const isEditing = editing?.id === category.id;
     const canMoveUp = groupEnds.first.get(category.group ?? "") !== category.id;
     const canMoveDown = groupEnds.last.get(category.group ?? "") !== category.id;
+    // FR-38 / RN-17: only Geral expense categories have subcategories.
+    const hasSubcategories = kind === "expense" && category.group === "general";
+    const subcategoriesOpen = hasSubcategories && openSubcategories.has(category.id);
+    const count = subcategoryCount.get(category.id) ?? 0;
     return (
-      <TableRow key={category.id} className={cn(!category.active && "text-muted-foreground")}>
-        <TableCell>
-          {isEditing ? (
-            <form
-              onSubmit={(event) => submitRename(event, category)}
-              className="flex items-center gap-2"
-            >
-              <Input
-                aria-label={`Novo nome de ${category.name}`}
-                className="h-8 max-w-xs"
-                autoFocus
-                value={editing.name}
-                onChange={(event) => setEditing({ ...editing, name: event.target.value })}
-                onKeyDown={cancelOnEscape}
-              />
-              {kind === "expense" && (
-                <NativeSelect
-                  aria-label={`Grupo de ${category.name}`}
-                  className="h-8 w-56"
-                  value={editing.group}
-                  onChange={(event) =>
-                    setEditing({ ...editing, group: event.target.value as ExpenseCategoryGroup })
-                  }
+      <Fragment key={category.id}>
+        <TableRow className={cn(!category.active && "text-muted-foreground")}>
+          <TableCell>
+            {isEditing ? (
+              <form
+                onSubmit={(event) => submitRename(event, category)}
+                className="flex items-center gap-2"
+              >
+                <Input
+                  aria-label={`Novo nome de ${category.name}`}
+                  className="h-8 max-w-xs"
+                  autoFocus
+                  value={editing.name}
+                  onChange={(event) => setEditing({ ...editing, name: event.target.value })}
                   onKeyDown={cancelOnEscape}
+                />
+                {kind === "expense" && (
+                  <NativeSelect
+                    aria-label={`Grupo de ${category.name}`}
+                    className="h-8 w-56"
+                    value={editing.group}
+                    onChange={(event) =>
+                      setEditing({ ...editing, group: event.target.value as ExpenseCategoryGroup })
+                    }
+                    onKeyDown={cancelOnEscape}
+                  >
+                    {EXPENSE_CATEGORY_GROUPS.map((group) => (
+                      <option key={group} value={group}>
+                        {EXPENSE_CATEGORY_GROUP_LABELS[group]}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                )}
+                {isPaymentMethod && (
+                  <>
+                    <NativeSelect
+                      aria-label={`Uso da maquininha em ${category.name}`}
+                      className="h-8 w-40"
+                      value={editing.machineUsage}
+                      onChange={(event) =>
+                        setEditing({ ...editing, machineUsage: event.target.value as MachineUsage })
+                      }
+                      onKeyDown={cancelOnEscape}
+                    >
+                      {MACHINE_USAGES.map((usage) => (
+                        <option key={usage} value={usage}>
+                          {MACHINE_USAGE_LABELS[usage]}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                    <NativeSelect
+                      aria-label={`Parcelas em ${category.name}`}
+                      className="h-8 w-36"
+                      value={String(editing.allowsInstallments)}
+                      onChange={(event) =>
+                        setEditing({
+                          ...editing,
+                          allowsInstallments: event.target.value === "true",
+                        })
+                      }
+                      onKeyDown={cancelOnEscape}
+                    >
+                      {INSTALLMENT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </NativeSelect>
+                  </>
+                )}
+                <Button type="submit" size="sm" disabled={update.isPending}>
+                  Salvar
+                </Button>
+                <Button type="button" size="sm" variant="ghost" onClick={cancelRename}>
+                  Cancelar
+                </Button>
+              </form>
+            ) : (
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: categoryColor(colorIndex.get(category.id) ?? 0) }}
+                />
+                {category.name}
+                {hasSubcategories && count > 0 ? (
+                  <span className="text-muted-foreground">
+                    · {count === 1 ? "1 subcategoria" : `${count} subcategorias`}
+                  </span>
+                ) : null}
+              </span>
+            )}
+          </TableCell>
+          {isPaymentMethod && (
+            <>
+              <TableCell className="w-32">
+                {category.machineUsage ? MACHINE_USAGE_LABELS[category.machineUsage] : "—"}
+              </TableCell>
+              <TableCell className="w-24">{category.allowsInstallments ? "Sim" : "Não"}</TableCell>
+            </>
+          )}
+          <TableCell className="w-24">
+            {category.active ? (
+              <Badge variant="secondary">Ativa</Badge>
+            ) : (
+              <Badge variant="outline">Inativa</Badge>
+            )}
+          </TableCell>
+          <TableCell className="w-[22rem]">
+            <div className="flex justify-end gap-1">
+              {hasSubcategories ? (
+                <Button
+                  size="sm"
+                  variant={subcategoriesOpen ? "secondary" : "ghost"}
+                  aria-label={`Subcategorias de ${category.name}`}
+                  aria-expanded={subcategoriesOpen}
+                  title="Subcategorias"
+                  onClick={() => toggleSubcategories(category.id)}
                 >
-                  {EXPENSE_CATEGORY_GROUPS.map((group) => (
-                    <option key={group} value={group}>
-                      {EXPENSE_CATEGORY_GROUP_LABELS[group]}
-                    </option>
-                  ))}
-                </NativeSelect>
-              )}
-              {isPaymentMethod && (
-                <>
-                  <NativeSelect
-                    aria-label={`Uso da maquininha em ${category.name}`}
-                    className="h-8 w-40"
-                    value={editing.machineUsage}
-                    onChange={(event) =>
-                      setEditing({ ...editing, machineUsage: event.target.value as MachineUsage })
-                    }
-                    onKeyDown={cancelOnEscape}
-                  >
-                    {MACHINE_USAGES.map((usage) => (
-                      <option key={usage} value={usage}>
-                        {MACHINE_USAGE_LABELS[usage]}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                  <NativeSelect
-                    aria-label={`Parcelas em ${category.name}`}
-                    className="h-8 w-36"
-                    value={String(editing.allowsInstallments)}
-                    onChange={(event) =>
-                      setEditing({ ...editing, allowsInstallments: event.target.value === "true" })
-                    }
-                    onKeyDown={cancelOnEscape}
-                  >
-                    {INSTALLMENT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </NativeSelect>
-                </>
-              )}
-              <Button type="submit" size="sm" disabled={update.isPending}>
-                Salvar
+                  <ListTree />
+                </Button>
+              ) : null}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Renomear ${category.name}`}
+                data-rename-id={`${kind}-${category.id}`}
+                title="Renomear"
+                disabled={isEditing}
+                onClick={() => {
+                  setListError(null);
+                  setEditing({
+                    id: category.id,
+                    name: category.name,
+                    group: category.group,
+                    machineUsage: category.machineUsage,
+                    allowsInstallments: category.allowsInstallments,
+                  });
+                }}
+              >
+                <Pencil />
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={cancelRename}>
-                Cancelar
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Mover ${category.name} para cima`}
+                title="Mover para cima"
+                disabled={!canMoveUp || busy}
+                onClick={() => move(category, "up")}
+              >
+                <ArrowUp />
               </Button>
-            </form>
-          ) : (
-            <span className="flex items-center gap-2">
-              <span
-                aria-hidden
-                className="h-2.5 w-2.5 shrink-0 rounded-full"
-                style={{ backgroundColor: categoryColor(colorIndex.get(category.id) ?? 0) }}
-              />
-              {category.name}
-            </span>
-          )}
-        </TableCell>
-        {isPaymentMethod && (
-          <>
-            <TableCell className="w-32">
-              {category.machineUsage ? MACHINE_USAGE_LABELS[category.machineUsage] : "—"}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Mover ${category.name} para baixo`}
+                title="Mover para baixo"
+                disabled={!canMoveDown || busy}
+                onClick={() => move(category, "down")}
+              >
+                <ArrowDown />
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="w-24"
+                aria-label={`${category.active ? "Desativar" : "Reativar"} ${category.name}`}
+                disabled={busy}
+                onClick={() => setActive(category, !category.active)}
+              >
+                {category.active ? "Desativar" : "Reativar"}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive"
+                aria-label={`Excluir ${category.name}`}
+                title="Excluir (só se nunca foi usada)"
+                disabled={busy}
+                onClick={() => confirmDelete(category)}
+              >
+                <Trash2 />
+              </Button>
+            </div>
+          </TableCell>
+        </TableRow>
+        {subcategoriesOpen ? (
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={3} className="bg-muted/20 py-3 pl-8">
+              <CatalogListManager kind="expense_subcategory" parent={category} />
             </TableCell>
-            <TableCell className="w-24">{category.allowsInstallments ? "Sim" : "Não"}</TableCell>
-          </>
-        )}
-        <TableCell className="w-24">
-          {category.active ? (
-            <Badge variant="secondary">Ativa</Badge>
-          ) : (
-            <Badge variant="outline">Inativa</Badge>
-          )}
-        </TableCell>
-        <TableCell className="w-[22rem]">
-          <div className="flex justify-end gap-1">
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Renomear ${category.name}`}
-              data-rename-id={category.id}
-              title="Renomear"
-              disabled={isEditing}
-              onClick={() => {
-                setListError(null);
-                setEditing({
-                  id: category.id,
-                  name: category.name,
-                  group: category.group,
-                  machineUsage: category.machineUsage,
-                  allowsInstallments: category.allowsInstallments,
-                });
-              }}
-            >
-              <Pencil />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Mover ${category.name} para cima`}
-              title="Mover para cima"
-              disabled={!canMoveUp || busy}
-              onClick={() => move(category, "up")}
-            >
-              <ArrowUp />
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label={`Mover ${category.name} para baixo`}
-              title="Mover para baixo"
-              disabled={!canMoveDown || busy}
-              onClick={() => move(category, "down")}
-            >
-              <ArrowDown />
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-24"
-              aria-label={`${category.active ? "Desativar" : "Reativar"} ${category.name}`}
-              disabled={busy}
-              onClick={() => setActive(category, !category.active)}
-            >
-              {category.active ? "Desativar" : "Reativar"}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="text-destructive hover:text-destructive"
-              aria-label={`Excluir ${category.name}`}
-              title="Excluir (só se nunca foi usada)"
-              disabled={busy}
-              onClick={() => confirmDelete(category)}
-            >
-              <Trash2 />
-            </Button>
-          </div>
-        </TableCell>
-      </TableRow>
+          </TableRow>
+        ) : null}
+      </Fragment>
     );
   }
 
@@ -582,10 +703,14 @@ export function CatalogListManager({ kind }: { kind: CatalogListKind }) {
     <div ref={container} className="max-w-4xl">
       <form onSubmit={submitNew} className="mb-4 flex flex-wrap items-end gap-3" noValidate>
         <div className="grid gap-1.5">
-          <Label htmlFor={`new-${kind}-category`}>{texts.newLabel}</Label>
+          <Label htmlFor={newFieldId}>
+            {parent ? `${texts.newLabel} em ${parent.name}` : texts.newLabel}
+          </Label>
           <Input
-            id={`new-${kind}-category`}
+            id={newFieldId}
             ref={nameField}
+            // FR-38: opening a category's subcategories puts the keyboard on their name field.
+            autoFocus={parent !== undefined}
             className="w-72"
             autoComplete="off"
             value={newName}

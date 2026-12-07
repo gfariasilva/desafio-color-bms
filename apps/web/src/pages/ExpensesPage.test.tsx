@@ -2,7 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DayExpensesResponse, Expense, ExpenseCategory } from "@color-bms/core";
+import type {
+  DayExpensesResponse,
+  Expense,
+  ExpenseCategory,
+  ExpenseSubcategory,
+} from "@color-bms/core";
 import { AppRoutes, ROUTER_FUTURE } from "@/App";
 
 function renderAt(path: string) {
@@ -25,6 +30,13 @@ const categories: ExpenseCategory[] = [
   { id: 13, name: "Kalunga", order: 4, active: true, group: "suppliers" },
 ];
 
+// RN-17: Alimentação has an active and an inactive subcategory; the others have none.
+const subcategories: ExpenseSubcategory[] = [
+  { id: 31, expenseCategoryId: 8, name: "Lanches", order: 1, active: true },
+  { id: 32, expenseCategoryId: 8, name: "Velha", order: 2, active: false },
+  { id: 33, expenseCategoryId: 7, name: "Só inativa", order: 3, active: false },
+];
+
 function expense(overrides: Partial<Expense>): Expense {
   return {
     id: 1,
@@ -35,6 +47,8 @@ function expense(overrides: Partial<Expense>): Expense {
     expenseCategoryId: 6,
     expenseCategoryName: "Abastecimento moto",
     expenseCategoryOrder: 1,
+    expenseSubcategoryId: null,
+    expenseSubcategoryName: null,
     description: null,
     amountCents: 4500,
     paymentMeans: "cash",
@@ -44,6 +58,7 @@ function expense(overrides: Partial<Expense>): Expense {
 }
 
 let expenses: Expense[];
+let subcategoriesFail: boolean;
 let dayLock: string | null;
 let postResponse: () => Response;
 const posts: unknown[] = [];
@@ -59,6 +74,7 @@ beforeEach(() => {
   deletes.length = 0;
   expenses = [];
   dayLock = null;
+  subcategoriesFail = false;
   postResponse = () => json(expense({ id: 99 }), 201);
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (input, init) => {
@@ -97,6 +113,9 @@ beforeEach(() => {
     }
     if (url.startsWith("/api/today")) return json({ date: TODAY });
     if (url.startsWith("/api/expense-categories")) return json({ categories });
+    if (url.startsWith("/api/expense-subcategories")) {
+      return subcategoriesFail ? json({ error: "falhou" }, 500) : json({ subcategories });
+    }
     return json({ error: "not found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -184,6 +203,7 @@ describe("Despesas (FR-06)", () => {
       {
         paymentDate: TODAY,
         expenseCategoryId: 6,
+        expenseSubcategoryId: null,
         amountCents: 4500,
         paymentMeans: "cash",
         paidFromTill: true,
@@ -274,6 +294,93 @@ describe("Despesas (FR-06)", () => {
     expect(screen.getByText(/Despesas gerais do mês/)).toHaveTextContent(/R\$\s1\.234,56/);
   });
 
+  it("FR-06: Subcategoria is offered only for a category with active subcategories (NFR-05)", async () => {
+    await openPage();
+    expect(screen.queryByLabelText("Subcategoria")).toBeNull();
+    fireEvent.change(category(), { target: { value: "8" } });
+    const field = await screen.findByLabelText("Subcategoria");
+    expect(
+      within(field)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Sem subcategoria", "Lanches"]);
+    // A category with only inactive subcategories has no field: Tab goes to Meio de pagamento.
+    fireEvent.change(category(), { target: { value: "13" } });
+    expect(screen.queryByLabelText("Subcategoria")).toBeNull();
+  });
+
+  it("FR-06: saves an expense in a subcategory", async () => {
+    await openPage();
+    fireEvent.change(value(), { target: { value: "50" } });
+    fireEvent.change(category(), { target: { value: "8" } });
+    fireEvent.change(await screen.findByLabelText("Subcategoria"), { target: { value: "31" } });
+    pickMeans("PIX");
+    submit();
+    await screen.findByText(/registrada/);
+    expect(posts[0]).toMatchObject({ expenseCategoryId: 8, expenseSubcategoryId: 31 });
+  });
+
+  it("FR-06: changing the category clears the subcategory", async () => {
+    await openPage();
+    fireEvent.change(category(), { target: { value: "8" } });
+    fireEvent.change(await screen.findByLabelText("Subcategoria"), { target: { value: "31" } });
+    fireEvent.change(category(), { target: { value: "6" } });
+    fireEvent.change(category(), { target: { value: "8" } });
+    expect(await screen.findByLabelText("Subcategoria")).toHaveValue("");
+  });
+
+  it("FR-06: editing keeps the expense's subcategory, even if deactivated since", async () => {
+    expenses = [
+      expense({
+        id: 1,
+        expenseCategoryId: 8,
+        expenseCategoryName: "Alimentação",
+        expenseSubcategoryId: 32,
+        expenseSubcategoryName: "Velha",
+      }),
+    ];
+    await openPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Editar despesa/ }));
+    const field = await screen.findByLabelText("Subcategoria");
+    expect(field).toHaveValue("32");
+    expect(within(field).getByRole("option", { name: "Velha" })).toBeInTheDocument();
+  });
+
+  it("FR-06: an edit keeps the subcategory even when the subcategory list did not load", async () => {
+    subcategoriesFail = true;
+    expenses = [
+      expense({
+        id: 1,
+        expenseCategoryId: 8,
+        expenseCategoryName: "Alimentação",
+        expenseSubcategoryId: 31,
+        expenseSubcategoryName: "Lanches",
+      }),
+    ];
+    await openPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Editar despesa/ }));
+    fireEvent.change(value(), { target: { value: "50" } });
+    submit();
+    await screen.findByText("Despesa alterada.");
+    expect(patches[0]?.body).toMatchObject({ expenseCategoryId: 8, expenseSubcategoryId: 31 });
+  });
+
+  it("FR-19: the day's list has the Subcategoria column", async () => {
+    expenses = [
+      expense({
+        id: 1,
+        expenseCategoryId: 8,
+        expenseCategoryName: "Alimentação",
+        expenseSubcategoryId: 31,
+        expenseSubcategoryName: "Lanches",
+      }),
+    ];
+    await openPage();
+    const table = await screen.findByRole("table");
+    expect(within(table).getByRole("columnheader", { name: "Subcategoria" })).toBeInTheDocument();
+    expect(within(table).getByRole("cell", { name: "Lanches" })).toBeInTheDocument();
+  });
+
   it("FR-06: an empty day says how to start", async () => {
     await openPage();
     expect(
@@ -298,6 +405,7 @@ describe("Despesas (FR-06)", () => {
         body: {
           paymentDate: TODAY,
           expenseCategoryId: 6,
+          expenseSubcategoryId: null,
           amountCents: 5000,
           paymentMeans: "cash",
           paidFromTill: true,

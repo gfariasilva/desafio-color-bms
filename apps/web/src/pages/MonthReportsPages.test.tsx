@@ -7,6 +7,7 @@ import {
   buildMonthIncome,
   type Expense,
   type ExpenseCategory,
+  type ExpenseSubcategory,
   type PaymentMethod,
   type SaleCategory,
 } from "@color-bms/core";
@@ -88,8 +89,14 @@ const categories: ExpenseCategory[] = [
   { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers" },
 ];
 
+// RN-17: Alimentação has the subcategory "Lanches" (expense 2 is in it).
+const subcategories: ExpenseSubcategory[] = [
+  { id: 41, expenseCategoryId: 1, name: "Lanches", order: 1, active: true },
+];
+
 function expense(id: number, categoryId: number, day: string, amountCents: number): Expense {
   const category = categories.find((c) => c.id === categoryId)!;
+  const subcategory = id === 2 ? subcategories[0]! : null;
   return {
     id,
     type: "general",
@@ -99,6 +106,8 @@ function expense(id: number, categoryId: number, day: string, amountCents: numbe
     expenseCategoryId: categoryId,
     expenseCategoryName: category.name,
     expenseCategoryOrder: category.order,
+    expenseSubcategoryId: subcategory?.id ?? null,
+    expenseSubcategoryName: subcategory?.name ?? null,
     description: id === 3 ? "papel A4" : null,
     amountCents,
     paymentMeans: id === 3 ? "boleto" : "cash",
@@ -110,6 +119,7 @@ function generalExpenses(yearMonth: string) {
   return buildMonthGeneralExpenses({
     yearMonth,
     categories,
+    subcategories,
     expenses: [
       expense(1, 1, `${yearMonth}-03`, 2000),
       expense(2, 1, `${yearMonth}-04`, 1500),
@@ -232,6 +242,8 @@ describe("FR-21: Relatórios › Mês – Despesas gerais", () => {
     expect(rows).toEqual([
       "CategoriaLançamentosTotal",
       "Alimentação2R$ 35,00",
+      "Lanches1R$ 15,00",
+      "Sem subcategoria1R$ 20,00",
       "Diversos0R$ 0,00",
       "Fornecedores de materiais",
       "Kalunga1R$ 300,00",
@@ -240,6 +252,29 @@ describe("FR-21: Relatórios › Mês – Despesas gerais", () => {
     ]);
     expect(screen.getByTestId("suppliers-subtotal")).toHaveTextContent("R$ 300,00");
     expect(screen.getByTestId("general-expenses-total")).toHaveTextContent("R$ 335,00");
+  });
+
+  it("RN-17: the subcategory rows of a category add up to its total", async () => {
+    renderAt("/relatorios/mes/despesas-gerais?mes=2026-10");
+    const table = await screen.findByRole("table", { name: "Despesas gerais por categoria" });
+    expect(within(table).getByRole("rowheader", { name: "Lanches" })).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: "Sem subcategoria" })).toBeInTheDocument();
+    // Kalunga (Fornecedores) and Diversos (no subcategories) have no breakdown.
+    expect(within(table).getAllByRole("rowheader", { name: "Sem subcategoria" })).toHaveLength(1);
+  });
+
+  it("FR-21: the entries of a category show their subcategory", async () => {
+    renderAt("/relatorios/mes/despesas-gerais?mes=2026-10");
+    fireEvent.click(await screen.findByRole("button", { name: "Ver lançamentos de Alimentação" }));
+    const entries = screen.getByRole("table", { name: "Lançamentos de Alimentação" });
+    const rows = within(entries)
+      .getAllByRole("row")
+      .map((row) => row.textContent?.replace(/\s+/g, " "));
+    expect(rows).toEqual([
+      "DataSubcategoriaDescriçãoMeioDo caixaValor",
+      "03/10/2026DinheiroSimR$ 20,00",
+      "04/10/2026LanchesDinheiroSimR$ 15,00",
+    ]);
   });
 
   it("FR-21: expands a category to list its entries, and collapses it again", async () => {
@@ -255,7 +290,7 @@ describe("FR-21: Relatórios › Mês – Despesas gerais", () => {
       .getAllByRole("row")
       .map((row) => row.textContent?.replace(/\s+/g, " "));
     expect(rows).toEqual([
-      "DataDescriçãoMeioDo caixaValor",
+      "DataSubcategoriaDescriçãoMeioDo caixaValor",
       "12/10/2026papel A4BoletoNãoR$ 300,00",
     ]);
     const hide = screen.getByRole("button", { name: "Ocultar lançamentos de Kalunga" });

@@ -34,9 +34,10 @@ import {
  *
  * - "Entradas": the days × tabs grid, the totals per payment method, the Entrada mensal, the
  *   fees and the net (FR-20, RN-06).
- * - "Despesas gerais": the total per category, with the Fornecedores de materiais group, its
- *   subtotal and the total geral (FR-21, RN-08); then every entry of the month (decision #28:
- *   once the Excel is dropped this file is the owner's record).
+ * - "Despesas gerais": the total per category (with its subcategory subtotals, RN-17), the
+ *   Fornecedores de materiais group, its subtotal and the total geral (FR-21, RN-08); then
+ *   every entry of the month with its subcategory (decision #28: once the Excel is dropped
+ *   this file is the owner's record).
  * - "Despesas fixas": each bill with due date, expected and paid amounts, payment date and
  *   status, and the total paid in the month (FR-22, RN-09).
  * - "Resumo": the FR-23 lines and the Saldo mensal (RN-10), and whether the file is the final
@@ -116,14 +117,24 @@ function entradasSheet(income: MonthIncomeResponse): SpreadsheetSheet {
 
 const yesNo = (value: boolean) => text(value ? "Sim" : "Não");
 
-const categoryRow = (category: MonthExpenseCategory) =>
-  row("normal", [text(category.name), cents(category.totalCents)]);
+/**
+ * One category's total in column B, then its subcategory subtotals and "Sem subcategoria"
+ * in columns C–D (RN-17). Column B keeps only category totals, so a manual sum of it in Excel
+ * never counts an expense twice (§7.3).
+ */
+const categoryRows = (category: MonthExpenseCategory): SpreadsheetRow[] => [
+  row("normal", [text(category.name), cents(category.totalCents)]),
+  ...category.subcategories.map((sub) =>
+    row("normal", [null, null, text(sub.name), cents(sub.totalCents)]),
+  ),
+];
 
 /** One general expense of the month (FR-21 drill-down). */
 function entryRow(expense: Expense): SpreadsheetRow {
   return row("normal", [
     date(expense.paymentDate),
     text(expense.expenseCategoryName),
+    text(expense.expenseSubcategoryName ?? ""),
     text(expense.description ?? ""),
     text(EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans]),
     yesNo(expense.paidFromTill),
@@ -147,23 +158,28 @@ function despesasGeraisSheet(report: MonthGeneralExpensesResponse): SpreadsheetS
     titleRow(DESPESAS_GERAIS, report.yearMonth),
     BLANK_ROW,
     row("section", [text("Totais por categoria (data de pagamento)")]),
-    row("header", [text("Categoria"), text("Total")]),
-    ...general.categories.map(categoryRow),
+    row("header", ["Categoria", "Total", "Subcategoria", "Subtotal"].map(text)),
+    ...general.categories.flatMap(categoryRows),
     row("total", [text("Subtotal Geral"), cents(general.subtotalCents)]),
     row("section", [text("Fornecedores de materiais")]),
-    ...suppliers.categories.map(categoryRow),
+    ...suppliers.categories.flatMap(categoryRows),
     row("total", [text("Subtotal Fornecedores de materiais"), cents(suppliers.subtotalCents)]),
     row("total", [text("Total geral"), cents(report.totalCents)]),
     BLANK_ROW,
     row("section", [text("Lançamentos")]),
     ...(entries.length > 0
       ? [
-          row("header", ["Data", "Categoria", "Descrição", "Meio", "Do caixa?", "Valor"].map(text)),
+          row(
+            "header",
+            ["Data", "Categoria", "Subcategoria", "Descrição", "Meio", "Do caixa?", "Valor"].map(
+              text,
+            ),
+          ),
           ...entries.map(entryRow),
         ]
       : [row("normal", [text("Nenhuma despesa geral no mês.")])]),
   ];
-  return { name: DESPESAS_GERAIS, columnWidths: [34, 22, 40, 28, 10, 14], rows };
+  return { name: DESPESAS_GERAIS, columnWidths: [34, 22, 22, 40, 28, 10, 14], rows };
 }
 
 /** The note of a bill: another reference month (ref.), or paid in a later month (RN-09). */

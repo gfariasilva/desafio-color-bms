@@ -15,6 +15,7 @@ import {
 } from "./modules/cash-closing/cash-closing.routes";
 import { registerCashWithdrawalRoutes } from "./modules/cash-withdrawals/cash-withdrawals.routes";
 import { registerCategoryRoutes } from "./modules/categories/categories.routes";
+import { registerExpenseSubcategoryRoutes } from "./modules/expense-subcategories/expense-subcategories.routes";
 import { registerExpenseRoutes } from "./modules/expenses/expenses.routes";
 import { createExportQueue, type ExportQueueService } from "./modules/export/export-queue.service";
 import { registerExportRoutes } from "./modules/export/export.routes";
@@ -170,6 +171,7 @@ export async function buildApp({
   // FR-33: a new OneDrive folder gets today's backup (FR-31) and the pending exports (FR-30).
   registerSettingsRoutes(app, settingsStore, now, () => exportQueue.folderChanged());
   registerCategoryRoutes(app, connection, now);
+  registerExpenseSubcategoryRoutes(app, connection, now);
   registerPaymentRoutes(app, connection, now);
   registerFixedExpenseTemplateRoutes(app, connection, now);
   registerFixedExpenseRoutes(app, connection, now);

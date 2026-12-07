@@ -70,6 +70,16 @@ const expenseFields = {
     .number({ message: "Escolha a categoria." })
     .int("Escolha a categoria.")
     .positive("Escolha a categoria."),
+  /**
+   * FR-06 / RN-17: optional; an active subcategory of the chosen category. null = none.
+   * On an edit, leaving it out keeps it, unless the category changes (then it is cleared).
+   */
+  expenseSubcategoryId: z
+    .number({ message: "Subcategoria inválida." })
+    .int("Subcategoria inválida.")
+    .positive("Subcategoria inválida.")
+    .nullable()
+    .optional(),
   paymentMeans: expensePaymentMeansSchema,
   /** FR-06: only with Dinheiro; defaults to yes for Dinheiro (`resolvePaidFromTill`). */
   paidFromTill: z.boolean({ message: "Informe se foi pago com dinheiro do caixa." }).optional(),
@@ -113,6 +123,9 @@ export const expenseSchema = z.object({
   expenseCategoryName: z.string(),
   /** Display order of the category, for its color dot (design system). */
   expenseCategoryOrder: z.number().int(),
+  /** RN-17: the optional subcategory (always of `expenseCategoryId`) and its name. */
+  expenseSubcategoryId: z.number().int().nullable(),
+  expenseSubcategoryName: z.string().nullable(),
   description: z.string().nullable(),
   amountCents: z.number().int(),
   paymentMeans: z.enum(EXPENSE_PAYMENT_MEANS),

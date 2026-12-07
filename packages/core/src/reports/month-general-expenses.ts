@@ -4,6 +4,10 @@ import {
   type ExpenseCategory,
   type ExpenseCategoryGroup,
 } from "../catalog/categories";
+import {
+  WITHOUT_SUBCATEGORY_LABEL,
+  type ExpenseSubcategory,
+} from "../catalog/expense-subcategories";
 import { expensesTotalCents } from "../expenses/expense-totals";
 import { expenseSchema, type Expense } from "../expenses/expenses";
 import { yearMonthSchema, type YearMonth } from "../time/year-month";
@@ -15,6 +19,20 @@ import { yearMonthSchema, type YearMonth } from "../time/year-month";
  * #28) builds its "Despesas gerais" sheet from the same data.
  */
 
+/**
+ * RN-17: one subcategory of a Geral category in the month, or "Sem subcategoria" (id null):
+ * the expenses of the category that have none.
+ */
+export const monthExpenseSubcategorySchema = z.object({
+  expenseSubcategoryId: z.number().int().nullable(),
+  name: z.string(),
+  active: z.boolean(),
+  /** Σ amount of the category's expenses in this subcategory (RN-08's date rule). */
+  totalCents: z.number().int(),
+  expenseCount: z.number().int(),
+});
+export type MonthExpenseSubcategory = z.infer<typeof monthExpenseSubcategorySchema>;
+
 /** One category of the month, with its entries. */
 export const monthExpenseCategorySchema = z.object({
   expenseCategoryId: z.number().int(),
@@ -25,6 +43,12 @@ export const monthExpenseCategorySchema = z.object({
   group: z.enum(EXPENSE_CATEGORY_GROUPS),
   /** RN-08: Σ amount of the category's general expenses paid in the month. */
   totalCents: z.number().int(),
+  /**
+   * FR-21 / RN-17: the subtotal of each subcategory, then "Sem subcategoria" (always last).
+   * Σ = `totalCents`. Empty when the category has no subcategory to show (no active one and
+   * none with expenses in the month), which is always the case for Fornecedores (A-23).
+   */
+  subcategories: z.array(monthExpenseSubcategorySchema),
   /** FR-21: the entries, by payment date (then registration order). */
   expenses: z.array(expenseSchema),
 });
@@ -54,10 +78,13 @@ export type MonthGeneralExpensesResponse = z.infer<typeof monthGeneralExpensesRe
  *   are RN-09, #17). Each expense has exactly one category (A-08), so it counts once.
  * - Categories: every active one, plus inactive ones with expenses in the month, in display
  *   order, split into the two groups (spec §6.1 "CategoriaDespesa").
+ * - RN-17: inside a category, the same rule lists its subcategories, then "Sem subcategoria".
+ *   They only split the category's total, which stays the RN-08 total.
  */
 export function buildMonthGeneralExpenses(input: {
   yearMonth: YearMonth;
   categories: readonly ExpenseCategory[];
+  subcategories: readonly ExpenseSubcategory[];
   expenses: readonly Expense[];
 }): MonthGeneralExpensesResponse {
   const ofMonth = input.expenses
@@ -91,6 +118,10 @@ export function buildMonthGeneralExpenses(input: {
         active: category.active,
         group: category.group,
         totalCents: expensesTotalCents(expenses),
+        subcategories: subcategoryLines(
+          input.subcategories.filter((sub) => sub.expenseCategoryId === category.id),
+          expenses,
+        ),
         expenses,
       };
     });
@@ -111,4 +142,36 @@ export function buildMonthGeneralExpenses(input: {
     suppliers,
     totalCents: general.subtotalCents + suppliers.subtotalCents,
   };
+}
+
+/**
+ * RN-17: the subcategory lines of one category: each active subcategory (and each inactive
+ * one with expenses), in display order, then "Sem subcategoria". None when no subcategory is
+ * listed, so a category without subcategories shows only its total.
+ */
+function subcategoryLines(
+  subcategories: readonly ExpenseSubcategory[],
+  expenses: readonly Expense[],
+): MonthExpenseSubcategory[] {
+  const line = (
+    expenseSubcategoryId: number | null,
+    name: string,
+    active: boolean,
+  ): MonthExpenseSubcategory => {
+    const own = expenses.filter((expense) => expense.expenseSubcategoryId === expenseSubcategoryId);
+    return {
+      expenseSubcategoryId,
+      name,
+      active,
+      totalCents: expensesTotalCents(own),
+      expenseCount: own.length,
+    };
+  };
+  const used = new Set(expenses.map((expense) => expense.expenseSubcategoryId));
+  const listed = [...subcategories]
+    .sort((a, b) => a.order - b.order || a.id - b.id)
+    .filter((sub) => sub.active || used.has(sub.id))
+    .map((sub) => line(sub.id, sub.name, sub.active));
+  if (listed.length === 0) return [];
+  return [...listed, line(null, WITHOUT_SUBCATEGORY_LABEL, true)];
 }

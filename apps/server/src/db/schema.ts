@@ -96,6 +96,37 @@ export const expenseCategories = sqliteTable(
 );
 
 /**
+ * Expense subcategories (spec §6.1 "SubcategoriaDespesa", FR-38, RN-17): an optional, one-level
+ * split of a **Geral** category. Seeded with RN-12 (version 1.1) by `seed_expense_subcategories`.
+ * A subcategory never changes category: a trigger (`add_expense_subcategory_triggers`) refuses
+ * an update of `expense_category_id`, and another one refuses an expense whose subcategory is
+ * of another category.
+ */
+export const expenseSubcategories = sqliteTable(
+  "expense_subcategories",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    /** The Geral category it belongs to (RN-17); never changes. */
+    expenseCategoryId: integer("expense_category_id")
+      .notNull()
+      .references(() => expenseCategories.id),
+    name: text("name").notNull(),
+    /** `categoryNameKey(name)` from @color-bms/core: unique inside the category (FR-38). */
+    nameKey: text("name_key").notNull(),
+    /** Display order, 1-based, across all subcategories; each category shows its own. */
+    sortOrder: integer("sort_order").notNull(),
+    /** Inactive subcategories are hidden from the expense form but stay in reports (FR-38). */
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [
+    uniqueIndex("expense_subcategories_category_name_key_unique").on(
+      table.expenseCategoryId,
+      table.nameKey,
+    ),
+  ],
+);
+
+/**
  * Payment methods, "formas de pagamento" (spec §6.1 "FormaPagamento", FR-15). Seeded with
  * RN-12 by the `seed_payments` migration. Same list rules as the categories (FR-14).
  */
@@ -280,6 +311,13 @@ export const expenses = sqliteTable(
     status: text("status", { enum: ["pending", "paid", "dismissed"] }).notNull(),
     /** General expenses: exactly one category (RN-08, A-08). Null on fixed expenses. */
     expenseCategoryId: integer("expense_category_id").references(() => expenseCategories.id),
+    /**
+     * General expenses (FR-06, RN-17): optional subcategory, always of `expenseCategoryId`
+     * (checked in the repository and by a trigger). Null on fixed expenses.
+     */
+    expenseSubcategoryId: integer("expense_subcategory_id").references(
+      () => expenseSubcategories.id,
+    ),
     description: text("description"),
     /** Integer cents paid. Null while a fixed expense is pending. */
     amountCents: integer("amount_cents"),
@@ -314,6 +352,7 @@ export const expenses = sqliteTable(
   (table) => [
     index("expenses_payment_date_idx").on(table.paymentDate),
     index("expenses_expense_category_idx").on(table.expenseCategoryId),
+    index("expenses_expense_subcategory_idx").on(table.expenseSubcategoryId),
     index("expenses_reference_month_idx").on(table.referenceMonth),
     // Spec §6.2: at most one entry per template and reference month (one-offs excepted), so
     // generating a month twice can never duplicate a bill (FR-11).
