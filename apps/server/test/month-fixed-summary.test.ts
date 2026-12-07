@@ -195,18 +195,21 @@ describe("FR-23: Resumo mensal (GET /api/months/:yearMonth/reports/summary)", ()
 
     expect(summary.grossCents).toBe(income.total.grossCents);
     expect(summary.feeCents).toBe(income.total.feeCents);
+    expect(summary.investmentReserveCents).toBe(income.investmentReserveCents);
     expect(summary.generalExpensesCents).toBe(general.totalCents);
     expect(summary.fixedExpensesCents).toBe(fixed.paidTotalCents);
 
-    // RN-10 with the figures of this month.
+    // RN-10 with the figures of this month. RN-16 at 3%: 02/11 R$ 100,00 → 3,00; 03/11
+    // R$ 144,31 (net of the fee) → 4,33.
     expect(summary).toEqual({
       yearMonth: "2026-11",
       grossCents: 25000,
       feeCents: 569,
+      investmentReserveCents: 300 + 433,
       generalExpensesCents: 34500,
       fixedExpensesCents: 18743 + 6000,
       totalExpensesCents: 34500 + 24743,
-      balanceCents: 25000 - 569 - (34500 + 24743),
+      balanceCents: 25000 - 569 - (300 + 433) - (34500 + 24743),
     });
   });
 
@@ -244,6 +247,7 @@ describe("FR-23: Resumo mensal (GET /api/months/:yearMonth/reports/summary)", ()
       yearMonth: "2026-04",
       grossCents: 0,
       feeCents: 0,
+      investmentReserveCents: 0,
       generalExpensesCents: 0,
       fixedExpensesCents: 0,
       totalExpensesCents: 0,

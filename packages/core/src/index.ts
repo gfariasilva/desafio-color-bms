@@ -38,6 +38,7 @@ export * from "./reports/month-income";
 export * from "./reports/month-general-expenses";
 export * from "./reports/month-fixed-expenses";
 export * from "./reports/month-summary";
+export * from "./reports/investment-reserve";
 export * from "./dashboards/variation";
 export * from "./dashboards/month-comparison";
 export * from "./dashboards/tab-ranking";

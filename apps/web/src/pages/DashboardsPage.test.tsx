@@ -30,6 +30,7 @@ const october: MonthSummary = {
   yearMonth: "2026-10",
   grossCents: 165000,
   feeCents: 569,
+  investmentReserveCents: 0,
   generalExpensesCents: 27000,
   fixedExpensesCents: 27000,
   totalExpensesCents: 54000,
@@ -42,12 +43,14 @@ const withPrevious = buildMonthComparison({
   current: {
     grossCents: 125000,
     feeCents: 569,
+    investmentReserveCents: 0,
     generalExpensesCents: 4500,
     fixedExpensesCents: 18743,
   },
   previous: {
     grossCents: 115000,
     feeCents: 569,
+    investmentReserveCents: 0,
     generalExpensesCents: 20000,
     fixedExpensesCents: 18000,
   },
@@ -57,8 +60,20 @@ const withPrevious = buildMonthComparison({
 /** First month of use: nothing in October. */
 const firstMonth = buildMonthComparison({
   today: "2026-11-18",
-  current: { grossCents: 120000, feeCents: 0, generalExpensesCents: 4500, fixedExpensesCents: 0 },
-  previous: { grossCents: 0, feeCents: 0, generalExpensesCents: 0, fixedExpensesCents: 0 },
+  current: {
+    grossCents: 120000,
+    feeCents: 0,
+    investmentReserveCents: 0,
+    generalExpensesCents: 4500,
+    fixedExpensesCents: 0,
+  },
+  previous: {
+    grossCents: 0,
+    feeCents: 0,
+    investmentReserveCents: 0,
+    generalExpensesCents: 0,
+    fixedExpensesCents: 0,
+  },
   previousMonth: {
     summary: {
       ...october,
@@ -228,12 +243,14 @@ describe("FR-24: Dashboards › Como está este mês comparado ao anterior?", ()
         current: {
           grossCents: 10000,
           feeCents: 0,
+          investmentReserveCents: 0,
           generalExpensesCents: 50000,
           fixedExpensesCents: 0,
         },
         previous: {
           grossCents: 20000,
           feeCents: 0,
+          investmentReserveCents: 0,
           generalExpensesCents: 10000,
           fixedExpensesCents: 0,
         },

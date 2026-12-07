@@ -55,6 +55,8 @@ export function getDayReport(db: AppDatabase, date: CivilDate, now: Date): DayRe
       tillExpensesCents: cashClosing.tillExpensesCents,
       withdrawalsCents: cashClosing.withdrawalsCents,
     },
+    // FR-36 / RN-16: the same object as the closing screen.
+    investmentReserve: cashClosing.investmentReserve,
     closing: cashClosing.closing,
   };
 }

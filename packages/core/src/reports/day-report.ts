@@ -8,10 +8,12 @@ import { civilDateSchema } from "../payments/card-fees";
 import type { PaymentMethod } from "../payments/payment-methods";
 import { summarizeDaySales } from "../sales/day-summary";
 import { saleTotalsSchema, type Sale, type SaleTotals } from "../sales/sales";
+import { dayInvestmentReserveSchema } from "./investment-reserve";
 
 /**
  * FR-19: the day report ("Relatório do Dia"): the tab × payment method matrix with gross, fee
- * and net (RN-05), the day's expenses and sangrias, and the cash closing (RN-07). The daily
+ * and net (RN-05), the investment reserve (RN-16), the day's expenses and sangrias, and the cash
+ * closing (RN-07). The daily
  * spreadsheet export (FR-28, #21) builds its "Resumo do dia" from the same data, so the file
  * always matches the screen.
  */
@@ -136,6 +138,8 @@ export const dayReportResponseSchema = z.object({
     tillExpensesCents: z.number().int(),
     withdrawalsCents: z.number().int(),
   }),
+  /** FR-36 / RN-16: the day's investment rate and reserve. */
+  investmentReserve: dayInvestmentReserveSchema,
   /** The stored cash closing (FR-08) when the day is closed; null otherwise. */
   closing: cashClosingSchema.nullable(),
 });

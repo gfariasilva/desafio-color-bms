@@ -34,7 +34,7 @@ import {
  * FR-29 / spec §7.3: the layout of "Mensal AAAA-MM.xlsx".
  *
  * - "Entradas": the days × tabs grid, the totals per payment method, the Entrada mensal, the
- *   fees and the net (FR-20, RN-06).
+ *   fees, the net (FR-20, RN-06) and the month's investment reserve (RN-16).
  * - "Despesas gerais": the total per category (with its subcategory subtotals, RN-17), the
  *   Fornecedores de materiais group (by supplier category, RN-18), its subtotal and the total
  *   geral (FR-21, RN-08); then
@@ -42,7 +42,7 @@ import {
  *   this file is the owner's record).
  * - "Despesas fixas": each bill with due date, expected and paid amounts, payment date and
  *   status, and the total paid in the month (FR-22, RN-09).
- * - "Resumo": the FR-23 lines and the Saldo mensal (RN-10), and whether the file is the final
+ * - "Resumo": the FR-23 lines (with the reserve) and the Saldo mensal (RN-10), and whether the file is the final
  *   version (month closed) or a partial one (month open, updated at each day closing).
  *
  * Built only from the month reports (FR-20 to FR-23, #16 and #17), so the file always matches
@@ -108,6 +108,8 @@ function entradasSheet(income: MonthIncomeResponse): SpreadsheetSheet {
     row("normal", [text("Entrada mensal (bruta)"), cents(income.total.grossCents)]),
     row("normal", [text("(−) Taxas de maquininha"), cents(income.total.feeCents)]),
     row("total", [text("Líquido do mês"), cents(income.total.netCents)]),
+    // RN-16: Σ of the days' reserves (not rate × the month's net).
+    row("normal", [text("(−) Reserva para investimentos"), cents(income.investmentReserveCents)]),
   ];
   return {
     name: ENTRADAS,
@@ -308,6 +310,7 @@ function resumoSheet(
     BLANK_ROW,
     row("normal", [text("Entrada mensal (bruta)"), cents(summary.grossCents)]),
     row("normal", [text("(−) Taxas de maquininha"), cents(summary.feeCents)]),
+    row("normal", [text("(−) Reserva para investimentos"), cents(summary.investmentReserveCents)]),
     row("normal", [text("(−) Total despesas gerais"), cents(summary.generalExpensesCents)]),
     row("normal", [text("(−) Total despesas fixas"), cents(summary.fixedExpensesCents)]),
     row("total", [text("Total geral de despesas"), cents(summary.totalExpensesCents)]),

@@ -81,7 +81,19 @@ function storedSettings(rows: StoredRows): Settings {
       DEFAULT_SETTINGS.cashDifferenceLimitCents,
     ),
     dueSoonDays: storedInteger(rows.dueSoonDays, DEFAULT_SETTINGS.dueSoonDays),
+    defaultInvestmentRatePpm: storedInteger(
+      rows.defaultInvestmentRatePpm,
+      DEFAULT_SETTINGS.defaultInvestmentRatePpm,
+    ),
   };
+}
+
+/**
+ * FR-33 / FR-36: the default investment rate in effect (3% while none is stored). Read inside
+ * the caller's transaction by the closing (FR-08) and the reports (RN-16).
+ */
+export function readDefaultInvestmentRatePpm(db: Db): number {
+  return storedSettings(readRows(db)).defaultInvestmentRatePpm;
 }
 
 function toText(key: SettingKey, value: Settings[SettingKey]): string {

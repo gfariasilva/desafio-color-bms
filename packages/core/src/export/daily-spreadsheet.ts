@@ -23,7 +23,8 @@ import {
  * - One sheet per tab ("aba") with movement that day: its sales and refunds, a subtotal per
  *   payment method, and the tab total.
  * - "Saídas": the day's expenses, their total, and the sangrias.
- * - "Resumo do dia": the tab × payment method matrix, the day total, and the cash closing.
+ * - "Resumo do dia": the tab × payment method matrix, the day total, the investment reserve
+ *   (the day's rate and amount, RN-16) and the cash closing.
  *
  * Built only from the day report (FR-19, #15) and the day's sales grouped by tab (FR-05), so
  * every value matches the screens. All totals come from those, never recomputed here (RN-05).
@@ -219,9 +220,12 @@ function differenceLabel(differenceCents: number): string {
   return "Sem diferença";
 }
 
-/** §7.3 "Resumo do dia": the tab × method matrix (RN-05), the day total and the closing. */
+/**
+ * §7.3 "Resumo do dia": the tab × method matrix (RN-05), the day total, the investment reserve
+ * (RN-16) and the closing.
+ */
 function summarySheet(report: DayReportResponse): SpreadsheetSheet {
-  const { matrix, closing, cash } = report;
+  const { matrix, closing, cash, investmentReserve } = report;
   // One group of 3 columns (cheio, taxa, real) per method, then the tab total.
   const groups = [...matrix.methods.map((method) => method.name), "Total"];
   const rows: SpreadsheetRow[] = [
@@ -241,6 +245,11 @@ function summarySheet(report: DayReportResponse): SpreadsheetSheet {
       ...matrix.methodTotals.flatMap(totalCells),
       ...totalCells(matrix.total),
     ]),
+    BLANK_ROW,
+    // RN-16: only a calculation, outside the cash closing (RN-07).
+    row("section", [text("Investimentos")]),
+    row("normal", [text("Taxa de investimento do dia"), rate(investmentReserve.ratePpm)]),
+    row("normal", [text("Reserva para investimentos"), cents(investmentReserve.reserveCents)]),
     BLANK_ROW,
     row("section", [text("Fechamento de caixa")]),
   ];

@@ -155,11 +155,13 @@ describe("FR-24: Dashboard este mês × mês anterior (GET /api/dashboards/month
       previousCents: 20000 + 18000,
       variationTenths: -388, // 23.243 vs 38.000 → −38,8 %
     });
-    // Saldo (RN-10).
+    // Saldo (RN-10), net of the investment reserve (RN-16, 3% of each day's net):
+    // 01–18/11: 03/11 R$ 1.200,00 → 36,00; 18/11 R$ 144,31 − R$ 100,00 = 44,31 → 1,33.
+    // 01–18/10: 05/10 R$ 1.000,00 → 30,00; 18/10 R$ 144,31 → 4,33.
     expect(indicator(comparison, "balance")).toMatchObject({
-      currentCents: 125000 - 569 - 23243,
-      previousCents: 115000 - 569 - 38000,
-      variationTenths: 324, // 101.188 vs 76.431 → +32,4 %
+      currentCents: 125000 - 569 - (3600 + 133) - 23243,
+      previousCents: 115000 - 569 - (3000 + 433) - 38000,
+      variationTenths: 335, // 97.455 vs 72.998 → +33,5 %
     });
   });
 
@@ -177,7 +179,7 @@ describe("FR-24: Dashboard este mês × mês anterior (GET /api/dashboards/month
     expect(indicator(comparison, "balance").previousMonthTotalCents).toBe(october.balanceCents);
   });
 
-  it("FR-24: period totals over a whole month equal the month's summary (RN-06, RN-08, RN-09)", async () => {
+  it("FR-24: period totals over a whole month equal the month's summary (RN-06, RN-08, RN-09, RN-16)", async () => {
     await seedOctoberAndNovember(ctx);
     const db = ctx.connection.db;
     for (const [yearMonth, last] of [
@@ -188,6 +190,7 @@ describe("FR-24: Dashboard este mês × mês anterior (GET /api/dashboards/month
       expect(getPeriodTotals(db, `${yearMonth}-01`, `${yearMonth}-${last}`)).toEqual({
         grossCents: summary.grossCents,
         feeCents: summary.feeCents,
+        investmentReserveCents: summary.investmentReserveCents,
         generalExpensesCents: summary.generalExpensesCents,
         fixedExpensesCents: summary.fixedExpensesCents,
         movementCount: expect.any(Number),
@@ -219,7 +222,8 @@ describe("FR-24: Dashboard este mês × mês anterior (GET /api/dashboards/month
     expect(comparison.indicators.map((i) => i.variationTenths)).toEqual([null, null, null, null]);
     expect(comparison.indicators.map((i) => i.previousCents)).toEqual([0, 0, 0, 0]);
     expect(indicator(comparison, "gross").currentCents).toBe(120000);
-    expect(indicator(comparison, "balance").currentCents).toBe(120000 - 4500);
+    // RN-10: the reserve of R$ 36,00 (3% of R$ 1.200,00) comes off the Saldo too.
+    expect(indicator(comparison, "balance").currentCents).toBe(120000 - 3600 - 4500);
   });
 
   it("FR-24: an October with only a few days of data still compares (RN-11 per indicator)", async () => {

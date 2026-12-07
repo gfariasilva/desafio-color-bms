@@ -1,0 +1,1 @@
+ALTER TABLE `days` ADD `investment_rate_ppm` integer;

@@ -5,11 +5,17 @@ import { civilDateSchema } from "../payments/card-fees";
 import { saleTotalsSchema, type SaleTotals } from "../sales/sales";
 import type { CivilDate } from "../time/civil-date";
 import { lastDayOfMonth, yearMonthSchema, type YearMonth } from "../time/year-month";
+import {
+  investmentReserveOfDays,
+  investmentRateOf,
+  type InvestmentRates,
+} from "./investment-reserve";
 
 /**
  * FR-20: the month income report ("Relatório Mês – Entradas"): a days × tabs grid with the
  * gross of each tab on each day, the month total of each tab, the month totals per payment
- * method (gross, fee, net) and the monthly income, fees and net (RN-06). The monthly
+ * method (gross, fee, net), the monthly income, fees and net (RN-06), and the month's investment
+ * reserve (RN-16, FR-36): Σ of each day's reserve. The monthly
  * spreadsheet (FR-29, #28) builds its "Entradas" sheet from the same data.
  */
 
@@ -46,6 +52,12 @@ export const monthIncomeDaySchema = z.object({
   totalCents: z.number().int(),
   /** False when the day has no sale or refund (its cells are all zero). */
   hasSales: z.boolean(),
+  /** RN-16: the day's net (Σ net of its sales and refunds). */
+  netCents: z.number().int(),
+  /** RN-16: the day's investment rate (stored, else the current default). */
+  investmentRatePpm: z.number().int(),
+  /** RN-16: the day's reserve; the same value as the day report (FR-19). */
+  investmentReserveCents: z.number().int(),
 });
 export type MonthIncomeDay = z.infer<typeof monthIncomeDaySchema>;
 
@@ -65,6 +77,8 @@ export const monthIncomeResponseSchema = z.object({
   methods: z.array(monthIncomeMethodSchema),
   /** RN-06: Entrada mensal (gross), Taxas do mês (fee) and Líquido do mês (net). */
   total: saleTotalsSchema,
+  /** RN-16: (−) Reserva para investimentos do mês = Σ the days' reserves. */
+  investmentReserveCents: z.number().int(),
 });
 export type MonthIncomeResponse = z.infer<typeof monthIncomeResponseSchema>;
 
@@ -94,6 +108,8 @@ export function monthReportDays(yearMonth: YearMonth, today: CivilDate): CivilDa
  *   sums always equal the tab totals.
  * - Methods: every active method, plus inactive ones with sales in the month.
  * - Refunds are negative rows, so they are simply added in. Rows of other months are ignored.
+ * - RN-16: each day's reserve uses its stored rate, else the current default
+ *   (`investmentRates`); the month's reserve is their Σ.
  */
 export function buildMonthIncome(input: {
   yearMonth: YearMonth;
@@ -101,6 +117,7 @@ export function buildMonthIncome(input: {
   tabs: readonly SaleCategory[];
   methods: readonly PaymentMethod[];
   rows: readonly MonthIncomeRow[];
+  investmentRates: InvestmentRates;
 }): MonthIncomeResponse {
   const rows = input.rows.filter((row) => row.date.slice(0, 7) === input.yearMonth);
 
@@ -116,7 +133,18 @@ export function buildMonthIncome(input: {
   ];
   dates.sort();
   const days = new Map<CivilDate, MonthIncomeDay>(
-    dates.map((date) => [date, { date, cells: tabs.map(() => 0), totalCents: 0, hasSales: false }]),
+    dates.map((date) => [
+      date,
+      {
+        date,
+        cells: tabs.map(() => 0),
+        totalCents: 0,
+        hasSales: false,
+        netCents: 0,
+        investmentRatePpm: investmentRateOf(date, input.investmentRates),
+        investmentReserveCents: 0,
+      },
+    ]),
   );
 
   const methodsWithSales = new Set(rows.map((row) => row.paymentMethodId));
@@ -140,6 +168,7 @@ export function buildMonthIncome(input: {
     // Every tab with rows is a column (see above); the guard only satisfies the type checker.
     if (index !== undefined) day.cells[index] = (day.cells[index] ?? 0) + row.grossCents;
     day.totalCents += row.grossCents;
+    day.netCents += row.netCents;
     day.hasSales = true;
 
     const method = methodById.get(row.paymentMethodId);
@@ -156,6 +185,15 @@ export function buildMonthIncome(input: {
   // RN-06: Líquido do mês = Entrada mensal − Taxas do mês.
   total.netCents = total.grossCents - total.feeCents;
 
+  // RN-16: rounded per day, then added up.
+  const reserve = investmentReserveOfDays({
+    dayNets: [...days.values()].map(({ date, netCents }) => ({ date, netCents })),
+    storedRates: input.investmentRates.stored,
+    defaultRatePpm: input.investmentRates.defaultRatePpm,
+  });
+  for (const { date, reserveCents } of reserve.days)
+    days.get(date)!.investmentReserveCents = reserveCents;
+
   const dayList = [...days.values()];
   return {
     yearMonth: input.yearMonth,
@@ -169,5 +207,6 @@ export function buildMonthIncome(input: {
     days: dayList,
     methods,
     total,
+    investmentReserveCents: reserve.totalCents,
   };
 }

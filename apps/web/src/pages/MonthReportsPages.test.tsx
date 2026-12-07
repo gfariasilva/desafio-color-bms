@@ -53,6 +53,7 @@ function income(yearMonth: string) {
   return buildMonthIncome({
     yearMonth,
     today: "2026-11-18",
+    investmentRates: { defaultRatePpm: 30000, stored: [] },
     tabs,
     methods,
     rows: [
@@ -216,6 +217,8 @@ describe("FR-20: Relatórios › Mês – Entradas", () => {
     expect(screen.getByTestId("month-gross")).toHaveTextContent("R$ 185,00");
     expect(screen.getByTestId("month-fee")).toHaveTextContent("R$ 5,69");
     expect(screen.getByTestId("month-net")).toHaveTextContent("R$ 179,31");
+    // RN-16 / FR-20: Σ days at 3%: 02 (R$ 169,31) → 5,08; 05 (R$ 10,00) → 0,30.
+    expect(screen.getByTestId("month-investment-reserve")).toHaveTextContent("R$ 5,38");
   });
 
   it("FR-20: shows the month totals per payment method (gross, fee, net)", async () => {

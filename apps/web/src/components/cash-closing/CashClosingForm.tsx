@@ -132,6 +132,8 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
       note,
       // The server refuses the closing if its own RN-07 result differs from what is on screen.
       ...(expected === null ? {} : { expectedCashCents: expected }),
+      // FR-36: and if the investment rate it would stamp is not the one on screen.
+      investmentRatePpm: day.investmentReserve.ratePpm,
     });
     if (!parsed.success) {
       failHere(parsed.error.issues[0]?.message ?? "Dados inválidos.");

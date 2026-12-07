@@ -7,12 +7,14 @@ import {
   monthOf,
   type CloseDayInput,
   type DayCashClosingResponse,
+  type DayInvestmentReserveResponse,
   type DayOpeningCash,
   type ReopenDayInput,
 } from "@color-bms/core";
 import { CashClosingForm } from "@/components/cash-closing/CashClosingForm";
 import { ClosedDaySummary } from "@/components/cash-closing/ClosedDaySummary";
 import { DayPaymentTotals } from "@/components/cash-closing/DayPaymentTotals";
+import { InvestmentReserveCard } from "@/components/cash-closing/InvestmentReserveCard";
 import { MonthClosingSection } from "@/components/cash-closing/MonthClosingSection";
 import { ReopenDayPanel } from "@/components/cash-closing/ReopenDayPanel";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -32,6 +34,9 @@ const area = NAV_ITEMS.find((item) => item.path === "/fechamento");
  *
  * FR-37: beside the closing (open or closed day), the day's totals per payment method and card
  * machine, with links to the day report and Vendas on the same date.
+ *
+ * FR-36: after them, the day's investment reserve, with the day's rate editable while the day
+ * is open (read-only once closed).
  *
  * FR-09: a closed day offers "Reabrir dia" (confirmation + reason) while its month is open;
  * once reopened, the closing form shows again, since a new closing is required.
@@ -102,6 +107,26 @@ export function ClosingPage() {
       (current) => (current ? { ...current, openingCash: saved } : current),
     );
     queryClient.setQueryData([...QUERY_KEYS.openingCashDay, saveDate], saved);
+  }
+
+  /**
+   * FR-36: saves the day's investment rate (null: back to the default). The answer goes into
+   * the closing on screen, so the closing stamps the rate shown (FR-08); the month reports
+   * read it again when opened.
+   */
+  async function saveInvestmentRate(saveDate: string, ratePpm: number | null) {
+    let saved: DayInvestmentReserveResponse;
+    try {
+      saved = await api.cashClosing.saveInvestmentRate(saveDate, ratePpm);
+    } catch (failure) {
+      // Refused (e.g. the day was closed elsewhere): show the day as it is now.
+      void queryClient.invalidateQueries({ queryKey: [...QUERY_KEYS.cashClosingDay, saveDate] });
+      throw failure;
+    }
+    queryClient.setQueryData<DayCashClosingResponse>(
+      [...QUERY_KEYS.cashClosingDay, saveDate],
+      (current) => (current ? { ...current, investmentReserve: saved } : current),
+    );
   }
 
   async function reopen(reopenDate: string, input: ReopenDayInput) {
@@ -196,12 +221,16 @@ export function ClosingPage() {
               )}
             </div>
             <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed />
+            <InvestmentReserveCard
+              reserve={data.investmentReserve}
+              onSave={(ratePpm) => saveInvestmentRate(data.date, ratePpm)}
+            />
           </div>
         ) : data?.blocked ? (
           <p className="text-sm text-muted-foreground">{data.blocked}</p>
         ) : data ? (
-          // FR-37: the totals come after the form, so Saldo inicial → Contado → Enter is
-          // unchanged.
+          // FR-37 / FR-36: the totals and the reserve come after the form, so Saldo inicial →
+          // Contado → Enter is unchanged.
           <div className="flex flex-wrap items-start gap-4">
             <CashClosingForm
               key={data.date}
@@ -210,6 +239,10 @@ export function ClosingPage() {
               onSaveOpeningCash={(cents) => saveOpeningCash(data.date, cents)}
             />
             <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed={false} />
+            <InvestmentReserveCard
+              reserve={data.investmentReserve}
+              onSave={(ratePpm) => saveInvestmentRate(data.date, ratePpm)}
+            />
           </div>
         ) : null}
       </section>

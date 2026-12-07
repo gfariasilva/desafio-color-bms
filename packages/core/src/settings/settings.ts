@@ -1,18 +1,29 @@
 import { z } from "zod";
 import { MAX_SALE_CENTS } from "../format/money-input";
+import {
+  DEFAULT_INVESTMENT_RATE_PPM,
+  investmentRatePpmSchema,
+} from "../reports/investment-reserve";
 
 /**
- * FR-33: Configurações. Three settings, stored as key/value rows (spec §6.1 "Configuração"):
+ * FR-33: Configurações. Four settings, stored as key/value rows (spec §6.1 "Configuração"):
  *
  * - `oneDriveFolder`: the OneDrive folder (spec §7.2 `<pasta>`), or null when not configured;
  * - `cashDifferenceLimitCents`: the cash-difference alert fires when |diferença| > this (FR-27,
  *   default R$ 0,00, A-17);
- * - `dueSoonDays`: "conta a vencer" covers today … today + this many days (FR-27, default 3).
+ * - `dueSoonDays`: "conta a vencer" covers today … today + this many days (FR-27, default 3);
+ * - `defaultInvestmentRatePpm`: the default investment rate (FR-36, RN-16, default 3%), used by
+ *   every open day without a rate of its own.
  *
  * The alerts that use the two thresholds come with #23.
  */
 
-export const SETTING_KEYS = ["oneDriveFolder", "cashDifferenceLimitCents", "dueSoonDays"] as const;
+export const SETTING_KEYS = [
+  "oneDriveFolder",
+  "cashDifferenceLimitCents",
+  "dueSoonDays",
+  "defaultInvestmentRatePpm",
+] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 /** FR-33: pt-BR names of the settings, shared by the form and the Auditoria screen. */
@@ -20,6 +31,7 @@ export const SETTING_LABELS: Record<SettingKey, string> = {
   oneDriveFolder: "Pasta do OneDrive",
   cashDifferenceLimitCents: "Limite da diferença de caixa",
   dueSoonDays: "Antecedência das contas a vencer (dias)",
+  defaultInvestmentRatePpm: "Taxa padrão de investimento",
 };
 
 /** The largest "antecedência" allowed (a month). */
@@ -29,6 +41,8 @@ export interface Settings {
   oneDriveFolder: string | null;
   cashDifferenceLimitCents: number;
   dueSoonDays: number;
+  /** FR-36: percent × 10,000 (30000 = 3%). */
+  defaultInvestmentRatePpm: number;
 }
 
 /** FR-33: the values used while nothing is stored. */
@@ -36,6 +50,7 @@ export const DEFAULT_SETTINGS: Settings = {
   oneDriveFolder: null,
   cashDifferenceLimitCents: 0,
   dueSoonDays: 3,
+  defaultInvestmentRatePpm: DEFAULT_INVESTMENT_RATE_PPM,
 };
 
 /**
@@ -100,6 +115,9 @@ export const settingsInputSchema = z.object({
     .int(daysMessage)
     .min(0, daysMessage)
     .max(MAX_DUE_SOON_DAYS, daysMessage),
+  defaultInvestmentRatePpm: investmentRatePpmSchema(
+    "Taxa padrão de investimento inválida: use de 0% a 100%.",
+  ),
 });
 export type SettingsInput = z.input<typeof settingsInputSchema>;
 
@@ -113,6 +131,7 @@ export const settingsResponseSchema = z.object({
   oneDriveFolder: z.string().nullable(),
   cashDifferenceLimitCents: z.number().int(),
   dueSoonDays: z.number().int(),
+  defaultInvestmentRatePpm: z.number().int(),
   oneDriveFolderSource: z.enum(["settings", "env"]),
   trial: z.boolean(),
 });

@@ -64,6 +64,8 @@ import {
   type ExportQueueStatusResponse,
   folderTestResponseSchema,
   settingsResponseSchema,
+  dayInvestmentReserveSchema,
+  type DayInvestmentReserveResponse,
   type FolderTestResponse,
   type SettingsInput,
   type SettingsResponse,
@@ -429,6 +431,17 @@ export const api = {
         `/api/days/${encodeURIComponent(date)}/opening-cash`,
         { openingCashCents },
         dayOpeningCashSchema,
+      ),
+    /** FR-36: sets the day's investment rate (null: back to the default); answers with it. */
+    saveInvestmentRate: (
+      date: string,
+      ratePpm: number | null,
+    ): Promise<DayInvestmentReserveResponse> =>
+      requestJson(
+        "PUT",
+        `/api/days/${encodeURIComponent(date)}/investment-rate`,
+        { ratePpm },
+        dayInvestmentReserveSchema,
       ),
     /** FR-09: reopen a closed day with a reason; answers with the day, open again. */
     reopen: (date: string, input: ReopenDayInput): Promise<DayCashClosingResponse> =>

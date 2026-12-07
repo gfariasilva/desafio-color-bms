@@ -147,6 +147,17 @@ function makeReport(): {
     ],
     withdrawalsTotalCents: 20000,
     cash: { cashSalesCents: 3500, tillExpensesCents: 1850, withdrawalsCents: 20000 },
+    // RN-16: net R$ 140,11 at 3% → R$ 4,20 (4,2033).
+    investmentReserve: {
+      date: DATE,
+      netCents: 14011,
+      ratePpm: 30000,
+      ownRatePpm: 30000,
+      defaultRatePpm: 30000,
+      reserveCents: 420,
+      readOnly:
+        "Dia 18/11/2026 fechado: para mudar a taxa de investimento, é preciso reabrir o dia.",
+    },
     closing: {
       openingCashCents: 30000,
       expectedCashCents: 11650,
@@ -365,6 +376,21 @@ describe("FR-28: the daily spreadsheet layout (spec §7.3)", () => {
     expect(textOf(difference.cells[2])).toBe("Falta");
     expect(textOf(row(resumo, "Observação").cells[1])).toBe("Faltou troco");
     expect(textOf(row(resumo, "Fechado em").cells[1])).toBe("18/11/2026 19:30");
+  });
+
+  it("FR-19 / §7.3: Resumo do dia has the day's investment rate and reserve (RN-16)", () => {
+    const { report, salesTabs } = makeReport();
+    const resumo = sheet(buildDailySpreadsheet(report, salesTabs).sheets, "Resumo do dia");
+    expect(row(resumo, "Taxa de investimento do dia").cells[1]).toEqual({
+      kind: "rate",
+      ppm: 30000,
+    });
+    expect(centsOf(row(resumo, "Reserva para investimentos"))).toEqual([420]);
+    // Before the cash closing: the reserve is not a cash movement (RN-07).
+    const labels = resumo.rows.map((r) => textOf(r.cells[0]));
+    expect(labels.indexOf("Reserva para investimentos")).toBeLessThan(
+      labels.indexOf("Fechamento de caixa"),
+    );
   });
 
   it("FR-28: a difference above zero is a Sobra, and zero is Sem diferença", () => {

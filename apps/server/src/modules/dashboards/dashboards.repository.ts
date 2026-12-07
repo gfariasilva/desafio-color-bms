@@ -1,5 +1,6 @@
 import { and, between, count, eq, or, sql, type AnyColumn } from "drizzle-orm";
 import {
+  investmentReserveOfDays,
   buildIncomeVsExpenses,
   buildMonthComparison,
   buildTabRanking,
@@ -19,6 +20,10 @@ import {
 import type { AppDatabase } from "../../db/client";
 import { expenses, sales } from "../../db/schema";
 import { listCategories } from "../categories/categories.repository";
+import {
+  dayNetsBetween,
+  investmentRatesBetween,
+} from "../investment-reserve/investment-reserve.repository";
 import { getMonthSummary } from "../reports/month-reports.repository";
 
 /**
@@ -31,7 +36,8 @@ import { getMonthSummary } from "../reports/month-reports.repository";
 const total = (column: AnyColumn) => sql<number>`coalesce(sum(${column}), 0)`.mapWith(Number);
 
 /**
- * The RN-10 inputs over the civil dates `from`…`to` (both included), plus how many rows
+ * The RN-10 inputs over the civil dates `from`…`to` (both included), with the investment
+ * reserve as Σ of each day's reserve (RN-16, the same rule as FR-20), plus how many rows
  * counted ("movement": sales, refunds, general expenses and paid fixed expenses). Pending or
  * dismissed bills and sangrias are no movement: they never enter the balance (RN-09, RN-10).
  */
@@ -64,9 +70,16 @@ export function getPeriodTotals(
     .from(expenses)
     .where(and(eq(expenses.type, "fixed"), eq(expenses.status, "paid"), paidInRange))
     .get();
+  const rates = investmentRatesBetween(db, from, to);
+  const reserve = investmentReserveOfDays({
+    dayNets: dayNetsBetween(db, from, to),
+    storedRates: rates.stored,
+    defaultRatePpm: rates.defaultRatePpm,
+  });
   return {
     grossCents: income?.grossCents ?? 0,
     feeCents: income?.feeCents ?? 0,
+    investmentReserveCents: reserve.totalCents,
     generalExpensesCents: general?.cents ?? 0,
     fixedExpensesCents: fixed?.cents ?? 0,
     movementCount: (income?.rows ?? 0) + (general?.rows ?? 0) + (fixed?.rows ?? 0),

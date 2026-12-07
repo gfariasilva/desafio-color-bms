@@ -72,7 +72,9 @@ test("FR-29: closing a day writes the partial monthly spreadsheet; closing the m
   await expect
     .poll(() => resumoValue(file, "Situação"))
     .toMatch(/^Versão final: mês fechado em \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
-  expect(await resumoValue(file, "Saldo mensal")).toBe(40);
+  // RN-10: R$ 40,00 − the reserve of R$ 1,20 (RN-16: 3% of the day's net).
+  expect(await resumoValue(file, "(−) Reserva para investimentos")).toBe(1.2);
+  expect(await resumoValue(file, "Saldo mensal")).toBe(38.8);
 
   // Leave February open for any other test on this worker's database.
   const reopen = await api.post("/api/months/2026-02/reopen", { data: { reason: "fim do teste" } });

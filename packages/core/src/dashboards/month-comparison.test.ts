@@ -69,6 +69,7 @@ describe("formatDayRange (FR-24)", () => {
 const totals = (values: Partial<PeriodTotals> = {}): PeriodTotals => ({
   grossCents: 0,
   feeCents: 0,
+  investmentReserveCents: 0,
   generalExpensesCents: 0,
   fixedExpensesCents: 0,
   ...values,
@@ -78,6 +79,7 @@ const october: MonthSummary = {
   yearMonth: "2026-10",
   grossCents: 2_000_000,
   feeCents: 40_000,
+  investmentReserveCents: 0,
   generalExpensesCents: 300_000,
   fixedExpensesCents: 500_000,
   totalExpensesCents: 800_000,
@@ -148,6 +150,25 @@ describe("buildMonthComparison (FR-24, RN-10, RN-11)", () => {
         previousMonthTotalCents: 1_160_000,
       },
     ]);
+  });
+
+  it("FR-24: the Saldo of both periods and of the reference already subtracts the reserve (RN-10, RN-16)", () => {
+    const comparison = buildMonthComparison({
+      today: "2026-11-18",
+      current: totals({ grossCents: 100_000, feeCents: 2_000, investmentReserveCents: 2_940 }),
+      previous: totals({ grossCents: 50_000, investmentReserveCents: 1_500 }),
+      previousMonth: {
+        summary: { ...october, investmentReserveCents: 58_800, balanceCents: 1_101_200 },
+        hasData: true,
+      },
+    });
+    const balance = comparison.indicators.find((i) => i.key === "balance");
+    expect(balance).toMatchObject({
+      currentCents: 100_000 - 2_000 - 2_940,
+      previousCents: 50_000 - 1_500,
+      // The reference is the Resumo mensal's Saldo (FR-23), already net of the reserve.
+      previousMonthTotalCents: 1_101_200,
+    });
   });
 
   it("RN-11: an indicator whose previous value is 0 has no variation", () => {

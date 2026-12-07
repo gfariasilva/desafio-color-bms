@@ -2,7 +2,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { formatCents, type DayCashClosingResponse, type DayOpeningCash } from "@color-bms/core";
+import {
+  formatCents,
+  type DayCashClosingResponse,
+  type DayInvestmentReserveResponse,
+  type DayOpeningCash,
+} from "@color-bms/core";
 import { AppRoutes, ROUTER_FUTURE } from "@/App";
 
 function renderAt(path: string) {
@@ -72,6 +77,22 @@ function openingCash(overrides: Partial<DayOpeningCash> = {}): DayOpeningCash {
   };
 }
 
+/** FR-36: net R$ 217,01 at the default 3% → R$ 6,51 (6,5103). */
+function investmentReserve(
+  overrides: Partial<DayInvestmentReserveResponse> = {},
+): DayInvestmentReserveResponse {
+  return {
+    date: TODAY,
+    netCents: 21701,
+    ratePpm: 30000,
+    ownRatePpm: null,
+    defaultRatePpm: 30000,
+    reserveCents: 651,
+    readOnly: null,
+    ...overrides,
+  };
+}
+
 /** The full day of the server tests: RN-07 expects 125,00 + 40,00 − 45,00 − 30,00 = 90,00. */
 function openDay(overrides: Partial<DayCashClosingResponse> = {}): DayCashClosingResponse {
   return {
@@ -85,6 +106,7 @@ function openDay(overrides: Partial<DayCashClosingResponse> = {}): DayCashClosin
     tillExpensesCents: 4500,
     withdrawalsCents: 3000,
     paymentTotals: PAYMENT_TOTALS,
+    investmentReserve: investmentReserve(),
     closing: null,
     ...overrides,
   };
@@ -120,12 +142,15 @@ let reopenError: { status: number; body: unknown } | null = null;
 let putGate: Promise<void> | null = null;
 /** FR-35: when set, PUT …/opening-cash answers with this error instead of saving. */
 let putError: { status: number; body: unknown } | null = null;
+/** FR-36: the bodies' rates of PUT …/investment-rate, in order. */
+const rates: (number | null)[] = [];
 const fetchMock = vi.fn<typeof fetch>();
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
   posts.length = 0;
   puts.length = 0;
+  rates.length = 0;
   reopenError = null;
   putGate = null;
   putError = null;
@@ -154,6 +179,21 @@ beforeEach(() => {
       if (putError) return json(putError.body, putError.status);
       day = { ...day, openingCash: { ...day.openingCash, ...body } };
       return json(day.openingCash);
+    }
+    if (init?.method === "PUT" && url.endsWith("/investment-rate")) {
+      // FR-36: the server's answer, RN-16 on the fixture's net.
+      const { ratePpm } = JSON.parse(String(init.body)) as { ratePpm: number | null };
+      rates.push(ratePpm);
+      const effective = ratePpm ?? day.investmentReserve.defaultRatePpm;
+      day = {
+        ...day,
+        investmentReserve: investmentReserve({
+          ratePpm: effective,
+          ownRatePpm: ratePpm,
+          reserveCents: Math.round((day.investmentReserve.netCents * effective) / 1_000_000),
+        }),
+      };
+      return json(day.investmentReserve);
     }
     if (init?.method === "POST" && url.endsWith("/reopen")) {
       posts.push({ url, body: JSON.parse(String(init.body)) });
@@ -239,6 +279,7 @@ describe("FR-08: close the day (Fechamento page)", () => {
             countedCashCents: 9000,
             expectedCashCents: 9000,
             note: null,
+            investmentRatePpm: 30000,
           },
         },
       ]),
@@ -268,6 +309,7 @@ describe("FR-08: close the day (Fechamento page)", () => {
           countedCashCents: 8500,
           expectedCashCents: 9000,
           note: "faltou troco",
+          investmentRatePpm: 30000,
         },
       ]),
     );
@@ -527,6 +569,7 @@ describe("FR-35: the saved opening cash on Fechamento", () => {
           countedCashCents: 16500,
           expectedCashCents: 16500,
           note: null,
+          investmentRatePpm: 30000,
         },
       ]),
     );
@@ -579,6 +622,7 @@ describe("FR-35: the saved opening cash on Fechamento", () => {
           countedCashCents: 16500,
           expectedCashCents: 16500,
           note: null,
+          investmentRatePpm: 30000,
         },
       ]),
     );
@@ -660,5 +704,74 @@ describe("FR-35: the saved opening cash on Fechamento", () => {
     fireEvent.change(opening(), { target: { value: "200" } });
     fireEvent.keyDown(opening(), { key: "Enter" });
     expect(await screen.findByText("Dia fechado")).toBeInTheDocument();
+  });
+});
+
+describe("FR-36: the investment reserve on Fechamento", () => {
+  const reserveCard = () =>
+    within(screen.getByText("Reserva para investimentos", { selector: "h3" }).parentElement!);
+
+  it("FR-36: shows the day's net and 'Reserva para investimentos (3%)' at the default rate", async () => {
+    await openPage();
+    expect(reserveCard().getByText("Reserva para investimentos (3%)")).toBeInTheDocument();
+    expect(screen.getByTestId("investment-reserve")).toHaveTextContent(money(651));
+    expect(screen.getByLabelText("Taxa do dia (%)")).toHaveValue("3");
+    expect(reserveCard().getByText(/Taxa padrão \(3%\)/)).toBeInTheDocument();
+    // The closing keeps its focus: Saldo inicial first (CS-4).
+    expect(opening()).toHaveFocus();
+  });
+
+  it("FR-36: the day rate changed to 5% (Enter saves) → R$ 10,85; 'Usar taxa padrão' goes back", async () => {
+    await openPage();
+    const rate = screen.getByLabelText("Taxa do dia (%)");
+    fireEvent.change(rate, { target: { value: "5" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Taxa de investimento do dia" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("investment-reserve")).toHaveTextContent(money(1085)),
+    );
+    expect(rates).toEqual([50000]);
+    expect(reserveCard().getByText("Reserva para investimentos (5%)")).toBeInTheDocument();
+    expect(reserveCard().getByText("Taxa do dia salva.")).toBeInTheDocument();
+
+    fireEvent.click(reserveCard().getByRole("button", { name: "Usar taxa padrão (3%)" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("investment-reserve")).toHaveTextContent(money(651)),
+    );
+    expect(rates).toEqual([50000, null]);
+    expect(screen.getByLabelText("Taxa do dia (%)")).toHaveValue("3");
+  });
+
+  it("FR-36: an invalid rate is not sent; the message says how to type it", async () => {
+    await openPage();
+    fireEvent.change(screen.getByLabelText("Taxa do dia (%)"), { target: { value: "150" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Taxa de investimento do dia" }));
+    expect(
+      await reserveCard().findByText("Taxa inválida: digite de 0 a 100, por exemplo 3 ou 3,5."),
+    ).toBeInTheDocument();
+    expect(rates).toEqual([]);
+  });
+
+  it("FR-08: the closing sends the rate on screen, so the server stamps the one shown", async () => {
+    await openPage();
+    fireEvent.change(counted(), { target: { value: "90,00" } });
+    submit();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.body).toMatchObject({ investmentRatePpm: 30000 });
+  });
+
+  it("FR-36: a closed day shows the rate read-only and says to reopen the day", async () => {
+    day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
+    day = {
+      ...day,
+      investmentReserve: investmentReserve({
+        ownRatePpm: 30000,
+        readOnly:
+          "Dia 18/11/2026 fechado: para mudar a taxa de investimento, é preciso reabrir o dia.",
+      }),
+    };
+    renderAt("/fechamento");
+    expect(await screen.findByText(/é preciso reabrir o dia/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Taxa do dia (%)")).not.toBeInTheDocument();
+    expect(screen.getByTestId("investment-reserve")).toHaveTextContent(money(651));
   });
 });

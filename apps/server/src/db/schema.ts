@@ -256,6 +256,12 @@ export const days = sqliteTable("days", {
   differenceCents: integer("difference_cents"),
   /** FR-08: optional note, e.g. explaining a difference. */
   note: text("note"),
+  /**
+   * FR-36 / RN-16: the day's investment rate, percent × 10,000 (30000 = 3%). Set when the owner
+   * changes it, and always at the closing (the rate in effect). Null: an open day that follows
+   * the current default (FR-33). The reserve itself is never stored (spec §6.3).
+   */
+  investmentRatePpm: integer("investment_rate_ppm"),
 });
 
 /**

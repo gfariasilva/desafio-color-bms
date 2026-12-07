@@ -58,7 +58,7 @@ async function fullDay(c: SalesContext) {
 describe("FR-08: the closing screen data (GET /api/days/:date/cash-closing)", () => {
   it("FR-08: shows the RN-07 terms, with the opening cash pre-filled from the last count (A-12)", async () => {
     await fullDay(ctx);
-    const { paymentTotals, ...preview } = await getCashClosing(ctx, TODAY);
+    const { paymentTotals, investmentReserve, ...preview } = await getCashClosing(ctx, TODAY);
     expect(preview).toEqual({
       date: TODAY,
       status: "open",
@@ -79,6 +79,12 @@ describe("FR-08: the closing screen data (GET /api/days/:date/cash-closing)", ()
     });
     // FR-37: cash R$ 50,00 − R$ 10,00 refund, PIX R$ 30,00, credit R$ 150,00.
     expect(paymentTotals.total.grossCents).toBe(22000);
+    // FR-36: the day's reserve on its net, at the default 3%, outside the cash (RN-07).
+    expect(investmentReserve).toMatchObject({
+      netCents: paymentTotals.total.netCents,
+      ratePpm: 30000,
+      ownRatePpm: null,
+    });
   });
 
   it("RN-07: card and PIX sales and PIX expenses do not affect expected cash", async () => {

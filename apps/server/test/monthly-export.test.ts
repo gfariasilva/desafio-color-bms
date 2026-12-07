@@ -158,7 +158,10 @@ describe("FR-29: the monthly spreadsheet on every day closing", () => {
     expect(await valueIn(file, "Despesas gerais", "Abastecimento moto")).toBe(10);
     // November's generated bills are all pending: nothing paid yet (RN-09).
     expect(await valueIn(file, "Despesas fixas", "Total pago no mês", 4)).toBe(0);
-    expect(await valueIn(file, "Resumo", "Saldo mensal")).toBe(33.21);
+    // RN-16: 3% of R$ 43,21 = 1,2963 → R$ 1,30, outside the expenses (RN-10).
+    expect(await valueIn(file, "Entradas", "(−) Reserva para investimentos")).toBe(1.3);
+    expect(await valueIn(file, "Resumo", "(−) Reserva para investimentos")).toBe(1.3);
+    expect(await valueIn(file, "Resumo", "Saldo mensal")).toBe(31.91);
     expect(await valueIn(file, "Resumo", "Situação")).toBe(
       "Versão parcial: mês aberto, atualizada em 18/11/2026 15:00",
     );

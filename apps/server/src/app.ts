@@ -13,6 +13,7 @@ import {
   registerCashClosingRoutes,
   type OnDayClosed,
 } from "./modules/cash-closing/cash-closing.routes";
+import { registerInvestmentReserveRoutes } from "./modules/investment-reserve/investment-reserve.routes";
 import { registerCashWithdrawalRoutes } from "./modules/cash-withdrawals/cash-withdrawals.routes";
 import { registerCategoryRoutes } from "./modules/categories/categories.routes";
 import { registerExpenseSubcategoryRoutes } from "./modules/expense-subcategories/expense-subcategories.routes";
@@ -179,6 +180,7 @@ export async function buildApp({
   registerExpenseRoutes(app, connection, now);
   registerCashWithdrawalRoutes(app, connection, now);
   registerCashClosingRoutes(app, connection, now, afterDayClosed);
+  registerInvestmentReserveRoutes(app, connection, now);
   registerContaConversionRoutes(app, connection, now, afterDayClosed);
   registerMonthClosingRoutes(app, connection, now, afterMonthClosed, afterMonthReopened);
   registerDayReportRoutes(app, connection, now);

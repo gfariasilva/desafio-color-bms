@@ -32,6 +32,10 @@ import { cashWithdrawals, days, expenses, paymentMethods, sales } from "../../db
 import { BusinessError } from "../../http/route-helpers";
 import { recordAudit } from "../audit/audit.repository";
 import { listCategories } from "../categories/categories.repository";
+import {
+  effectiveInvestmentRate,
+  getDayInvestmentReserve,
+} from "../investment-reserve/investment-reserve.repository";
 import { listPaymentItems } from "../payments/payment-lists.repository";
 import { periodStatus } from "../periods/period-status";
 import { listSales } from "../sales/sales.repository";
@@ -39,8 +43,8 @@ import { listSales } from "../sales/sales.repository";
 /**
  * FR-08 / FR-09: the cash closing of a day ("fechamento de caixa"): the RN-07 terms read from
  * the day's records, the stored closing, closing a day and reopening it. FR-35: the opening
- * cash saved during the day. The checks, the write and its audit row (FR-18) run in one
- * transaction.
+ * cash saved during the day. FR-36: the closing stamps the investment rate in effect. The
+ * checks, the write and its audit row (FR-18) run in one transaction.
  */
 
 type Db = AppDatabase | AppTransaction;
@@ -263,6 +267,8 @@ export function getCashClosingState(db: Db, date: CivilDate, now: Date): DayCash
     reopenBlocked: closing ? (reopenDayBlock(date, periodStatus(db, date))?.message ?? null) : null,
     openingCash: getOpeningCash(db, date, now),
     ...dayCashTerms(db, date),
+    // FR-36: shown beside the closing, outside the RN-07 cash (A-20).
+    investmentReserve: getDayInvestmentReserve(db, date, now),
     closing,
   };
 }
@@ -318,6 +324,17 @@ export function closeDayInTransaction(
     );
   }
 
+  // FR-36: the closing stamps the rate in effect (the day's own, else the current default). A
+  // request with another one was computed on a screen opened before the rate changed.
+  const investmentRatePpm = effectiveInvestmentRate(tx, date);
+  if (input.investmentRatePpm !== undefined && input.investmentRatePpm !== investmentRatePpm) {
+    throw new BusinessError(
+      409,
+      "A taxa de investimento mudou desde que a tela foi aberta. Confira os valores e feche de novo.",
+      CASH_CHANGED_CODE,
+    );
+  }
+
   const terms = dayCashTerms(tx, date);
   const expected = expectedCashCents({ openingCashCents: input.openingCashCents, ...terms });
   // FR-08: the difference stored must be the one the owner saw and confirmed.
@@ -336,6 +353,7 @@ export function closeDayInTransaction(
     countedCashCents: input.countedCashCents,
     differenceCents: cashDifferenceCents(input.countedCashCents, expected),
     note: input.note ?? null,
+    investmentRatePpm,
   };
   // No row means open; after a reopening (FR-09) the row exists with status "open".
   tx.insert(days)
@@ -352,6 +370,7 @@ export function closeDayInTransaction(
     countedCashCents: values.countedCashCents,
     differenceCents: values.differenceCents,
     note: values.note,
+    investmentRatePpm: values.investmentRatePpm,
   };
   recordAudit(
     tx,
@@ -411,7 +430,9 @@ export function reopenDayInTransaction(
     countedCashCents: row?.countedCashCents ?? null,
     differenceCents: row?.differenceCents ?? null,
     note: row?.note ?? null,
+    investmentRatePpm: row?.investmentRatePpm ?? null,
   };
+  // FR-36: the stamped rate stays (like the opening cash): the reopened day keeps it.
   tx.update(days).set({ status: "open", closedAt: null }).where(eq(days.date, date)).run();
   recordAudit(
     tx,
