@@ -80,11 +80,11 @@ Para corrigir um dia já fechado: escolha a **Data** → **Reabrir dia** → esc
 
 ## Conferir o dia (Alt+6 → Relatório do dia)
 
-Totais por aba e por forma de pagamento, despesas, sangrias e o fechamento. Durante as **2 primeiras semanas**, compare com a planilha do Excel e anote na folha de conferência.
+Totais por aba e por forma de pagamento, despesas, sangrias, o fechamento e a **reserva para investimentos** do dia (a taxa e o valor). Durante as **2 primeiras semanas**, compare com a planilha do Excel e anote na folha de conferência.
 
 ## Conferir o mês (Alt+6 → Resumo mensal)
 
-Escolha o **Mês**. O resumo mostra a entrada mensal, as taxas, a **reserva para investimentos** (a soma das reservas dos dias), as despesas gerais e fixas e o **saldo mensal**, que já desconta a reserva. Clique numa linha para ver o relatório dela. Em **Mês – Despesas fixas**, cada conta aparece com o valor pago e a data. Uma conta conta no mês em que foi **paga**: a Luz de outubro paga em novembro aparece em novembro com "ref. 10/2026". As sangrias e as contas pendentes não entram no saldo.
+Escolha o **Mês**. O resumo mostra a entrada mensal, as taxas, a **reserva para investimentos** (a soma das reservas dos dias), as despesas gerais e fixas e o **saldo mensal**, que já desconta a reserva (também nos meses anteriores à versão 0.7.0: os dias já fechados ficaram com 3%). Clique numa linha para ver o relatório dela. Em **Mês – Despesas fixas**, cada conta aparece com o valor pago e a data. Uma conta conta no mês em que foi **paga**: a Luz de outubro paga em novembro aparece em novembro com "ref. 10/2026". As sangrias e as contas pendentes não entram no saldo.
 
 A planilha `Mensal AAAA-MM.xlsx` tem as mesmas contas, em 4 abas: **Entradas**, **Despesas gerais**, **Despesas fixas** e **Resumo**. Na aba Resumo, a linha **Situação** diz se ela é a **versão parcial** (mês aberto: muda a cada dia fechado) ou a **versão final** (gravada quando o mês é fechado em Fechamento › Fechamento do mês). A versão parcial também soma os dias do mês ainda abertos (ex.: as vendas de hoje), então pode mudar até esses dias serem fechados. Se o mês for reaberto, a planilha volta a ser a versão parcial; ao fechar o mês de novo, a versão final é substituída. A versão final mostra as contas como estavam no fechamento: uma conta do mês paga depois continua "Pendente" nela (veja o relatório do mês no sistema).
 

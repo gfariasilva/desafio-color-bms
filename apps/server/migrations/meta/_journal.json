@@ -162,6 +162,13 @@
       "when": 1796665279843,
       "tag": "0022_stamp_closed_days_investment_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796680347320,
+      "tag": "0023_queue_monthly_spreadsheets_0_7",
+      "breakpoints": true
     }
   ]
 }

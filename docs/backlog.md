@@ -1900,7 +1900,7 @@ The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [in
 | [x] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
 | [x] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
 | [x] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
-| [ ] | [#34](#34--release-070-and-the-upgrade-on-the-shop-pc) | Release 0.7.0 and the upgrade on the shop PC | spec §9.6 | #29–#33, #24 |
+| [x] | [#34](#34--release-070-and-the-upgrade-on-the-shop-pc) | Release 0.7.0 and the upgrade on the shop PC | spec §9.6 | #29–#33, #24 |
 
 ### #29 — Day totals per payment method on the closing screen
 
@@ -2674,6 +2674,11 @@ As sangrias **não** entram no saldo, porque são movimentação interna. A rese
 **Upgrade on the shop PC**
 
 - This item **is** the upgrade: follow `docs/pilot/atualizacao-0.7.md`.
+
+**Status**
+
+- Done in the repository: version 0.7.0, migration `0023_queue_monthly_spreadsheets_0_7` (it skips a month that already has an open item, which `0015` did not need), [`atualizacao-0.7.md`](pilot/atualizacao-0.7.md), [`novidades-0.7.md`](pilot/novidades-0.7.md), `guia-rapido.md` and `treinamento.md`. Tests: `apps/server/test/release-0-7.test.ts`.
+- **Still to do at the shop:** tag `v0.7.0` (release workflow), the upgrade visit and its record in `atualizacao-0.7.md` §6 (the acceptance criteria below are checked there). Q-12 to Q-14 stay open until that visit.
 
 **Acceptance criteria** _(defined for this item; spec §9.6 below)_
 

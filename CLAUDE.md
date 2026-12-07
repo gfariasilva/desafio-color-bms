@@ -46,6 +46,8 @@ Windows installer (#24, [ADR 0006](docs/adr/0006-windows-installer.md), [`docs/i
 
 Go-live and the 2-week parallel period (#27, spec §9.5): start from [`docs/pilot/go-live-checklist.md`](docs/pilot/go-live-checklist.md). It links the owner guide (`guia-rapido.md`), the training session (`treinamento.md`), the daily comparison sheet (`conferencia.md`) and the CS-1 to CS-5 record (`resultado-piloto.md`). When the UI changes a flow, update `guia-rapido.md` too.
 
+Release 0.7.0 (CR-001, #29–#34, spec §9.6): the upgrade visit follows [`docs/pilot/atualizacao-0.7.md`](docs/pilot/atualizacao-0.7.md); the owner's release notes are [`novidades-0.7.md`](docs/pilot/novidades-0.7.md). Its last migration (`0023_queue_monthly_spreadsheets_0_7`) queues every month's monthly spreadsheet once, reusing an item already open in the queue; a release that changes a file layout and wants old files rewritten does the same in its **last** migration.
+
 ## Repository structure
 
 ```
