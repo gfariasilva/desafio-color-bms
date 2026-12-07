@@ -184,6 +184,7 @@ beforeEach(() => {
       // FR-36: the server's answer, RN-16 on the fixture's net.
       const { ratePpm } = JSON.parse(String(init.body)) as { ratePpm: number | null };
       rates.push(ratePpm);
+      if (putGate) await putGate;
       const effective = ratePpm ?? day.investmentReserve.defaultRatePpm;
       day = {
         ...day,
@@ -772,6 +773,23 @@ describe("FR-36: the investment reserve on Fechamento", () => {
     fireEvent.submit(screen.getByRole("form", { name: "Taxa de investimento do dia" }));
     await waitFor(() => expect(rates).toEqual([50000]));
     submit();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.body).toMatchObject({ investmentRatePpm: 50000 });
+  });
+
+  it("FR-08: Enter while the day rate is saving closes once the save is done, on the new rate", async () => {
+    // The rate PUT is held open, so the closing waits for it (the cache update comes later).
+    let release!: () => void;
+    putGate = new Promise<void>((resolve) => (release = resolve));
+    await openPage();
+    fireEvent.change(screen.getByLabelText("Taxa do dia (%)"), { target: { value: "5" } });
+    fireEvent.submit(screen.getByRole("form", { name: "Taxa de investimento do dia" }));
+    await waitFor(() => expect(rates).toEqual([50000]));
+    fireEvent.change(counted(), { target: { value: "90,00" } });
+    submit();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts).toHaveLength(0);
+    release();
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]?.body).toMatchObject({ investmentRatePpm: 50000 });
   });

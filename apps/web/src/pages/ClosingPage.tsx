@@ -136,6 +136,7 @@ export function ClosingPage() {
       [...QUERY_KEYS.cashClosingDay, saveDate],
       (current) => (current ? { ...current, investmentReserve: saved } : current),
     );
+    return saved;
   }
 
   async function reopen(reopenDate: string, input: ReopenDayInput) {
