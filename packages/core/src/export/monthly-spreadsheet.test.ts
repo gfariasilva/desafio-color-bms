@@ -395,7 +395,7 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
     expect(columnB.reduce((sum, value) => sum + value, 0)).toBe(31850);
   });
 
-  it("FR-21 / RN-18: suppliers grouped by supplier category with its subtotal, then Sem categoria", () => {
+  it("FR-21 / RN-18: suppliers grouped by supplier category, its subtotal in column C, then Sem categoria", () => {
     const input = makeInput();
     const categories = [
       ...expenseCategories.map((c) => (c.id === 9 ? { ...c, supplierCategoryId: 31 } : c)),
@@ -423,49 +423,24 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
     const suppliers = totals.slice(
       totals.findIndex((r) => textOf(r.cells[0]) === "Fornecedores de materiais"),
     );
+    const t = (value: string) => ({ kind: "text", value });
+    const c = (value: number) => ({ kind: "cents", value });
     expect(suppliers).toEqual([
-      { style: "section", cells: [{ kind: "text", value: "Fornecedores de materiais" }] },
-      {
-        style: "section",
-        cells: [{ kind: "text", value: "Papelaria" }, null, null, { kind: "cents", value: 30000 }],
-      },
-      {
-        style: "normal",
-        cells: [
-          { kind: "text", value: "Kalunga" },
-          { kind: "cents", value: 30000 },
-        ],
-      },
-      {
-        style: "section",
-        cells: [{ kind: "text", value: "Toners" }, null, null, { kind: "cents", value: 0 }],
-      },
-      {
-        style: "section",
-        cells: [{ kind: "text", value: "Sem categoria" }, null, null, { kind: "cents", value: 0 }],
-      },
-      {
-        style: "normal",
-        cells: [
-          { kind: "text", value: "Casa Forte" },
-          { kind: "cents", value: 0 },
-        ],
-      },
-      {
-        style: "total",
-        cells: [
-          { kind: "text", value: "Subtotal Fornecedores de materiais" },
-          { kind: "cents", value: 30000 },
-        ],
-      },
-      {
-        style: "total",
-        cells: [
-          { kind: "text", value: "Total geral" },
-          { kind: "cents", value: 31850 },
-        ],
-      },
+      { style: "section", cells: [t("Fornecedores de materiais")] },
+      { style: "section", cells: [t("Papelaria")] },
+      { style: "normal", cells: [t("Kalunga"), c(30000)] },
+      { style: "total", cells: [t("Subtotal Papelaria"), null, c(30000)] },
+      { style: "section", cells: [t("Toners")] },
+      { style: "total", cells: [t("Subtotal Toners"), null, c(0)] },
+      { style: "section", cells: [t("Sem categoria")] },
+      { style: "normal", cells: [t("Casa Forte"), c(0)] },
+      { style: "total", cells: [t("Subtotal Sem categoria"), null, c(0)] },
+      { style: "total", cells: [t("Subtotal Fornecedores de materiais"), c(30000)] },
+      { style: "total", cells: [t("Total geral"), c(31850)] },
     ]);
+    // Column D only holds subcategory subtotals (RN-17): the supplier blocks are in column C.
+    const columnD = totals.flatMap((r) => (r.cells[3]?.kind === "cents" ? [r.cells[3].value] : []));
+    expect(columnD).toEqual([1850, 0]);
     // Column B still only holds category totals, so a manual sum never counts twice (§7.3).
     const columnB = totals.flatMap((r) =>
       r.style === "normal" && r.cells[1]?.kind === "cents" ? [r.cells[1].value] : [],

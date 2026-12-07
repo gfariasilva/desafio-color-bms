@@ -72,10 +72,6 @@ export const saleCategories = sqliteTable(
 );
 
 /**
- * General-expense categories (spec §6.1 "CategoriaDespesa", FR-14), in two groups:
- * `general` (Geral) and `suppliers` (Fornecedores de materiais). Seeded with RN-12.
- */
-/**
  * Supplier categories (spec §6.1 "CategoriaFornecedor", FR-39, RN-18): what a supplier sells
  * (Toners, Papelaria…), used to group the suppliers in the reports. Same list rules as the
  * categories (FR-14). None is seeded (RN-12 1.1, Q-12).
@@ -95,6 +91,10 @@ export const supplierCategories = sqliteTable(
   (table) => [uniqueIndex("supplier_categories_name_key_unique").on(table.nameKey)],
 );
 
+/**
+ * General-expense categories (spec §6.1 "CategoriaDespesa", FR-14), in two groups:
+ * `general` (Geral) and `suppliers` (Fornecedores de materiais). Seeded with RN-12.
+ */
 export const expenseCategories = sqliteTable(
   "expense_categories",
   {

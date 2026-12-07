@@ -295,6 +295,18 @@ describe("FR-39 / RN-18: the Categoria of a supplier", () => {
     });
   });
 
+  it("FR-18: a Geral category's audit snapshot has no supplier category (RN-18)", async () => {
+    const created = await ctx.app.inject({
+      method: "POST",
+      url: "/api/expense-categories",
+      payload: { name: "Lanche", group: "general" },
+    });
+    expect(created.statusCode, created.body).toBe(201);
+    const [entry] = await audit("expense_category");
+    expect(entry?.action).toBe("create");
+    expect(entry?.after).toEqual({ name: "Lanche", group: "general", order: 16, active: true });
+  });
+
   it("RN-18: the database refuses a supplier category on a Geral category", async () => {
     const toners = await create("Toners");
     const diversos = await expenseCategoryId(ctx, "Diversos");

@@ -106,15 +106,16 @@ function supplierCategoryName(tx: Tx, id: number | null | undefined): string | n
 }
 
 /**
- * The record as stored in the audit log (FR-18). An expense category also stores its group
- * and its supplier category by name (FR-39).
+ * The record as stored in the audit log (FR-18). An expense category also stores its group,
+ * and a supplier its supplier category by name (FR-39; Geral categories never have one).
  */
 function auditSnapshot(tx: Tx, row: CategoryRow): AuditValues {
   return {
     name: row.name,
-    ...(row.group === undefined
-      ? {}
-      : { group: row.group, supplierCategory: supplierCategoryName(tx, row.supplierCategoryId) }),
+    ...(row.group === undefined ? {} : { group: row.group }),
+    ...(row.group === "suppliers"
+      ? { supplierCategory: supplierCategoryName(tx, row.supplierCategoryId) }
+      : {}),
     order: row.sortOrder,
     active: row.active,
   };

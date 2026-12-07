@@ -511,7 +511,8 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
   function supplierCategoryLabel(id: number | null | undefined): string {
     if (id === null || id === undefined) return "—";
     const found = supplierCategoryById.get(id);
-    if (!found) return "";
+    // The list is loading or failed (the alert above the list says so): never look empty.
+    if (!found) return "…";
     return found.active ? found.name : `${found.name} (inativa)`;
   }
 
@@ -582,6 +583,13 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
                           {item.active ? item.name : `${item.name} (inativa)`}
                         </option>
                       ))}
+                    {/* While the list is loading or failed, keep the current one selected so
+                        the field never suggests it was cleared. */}
+                    {category.supplierCategoryId !== undefined &&
+                    category.supplierCategoryId !== null &&
+                    !supplierCategoryById.has(category.supplierCategoryId) ? (
+                      <option value={category.supplierCategoryId}>Categoria atual</option>
+                    ) : null}
                   </NativeSelect>
                 )}
                 {isPaymentMethod && (
@@ -895,6 +903,11 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
         </p>
       )}
       {categories.isPending && <p className="text-muted-foreground">Carregando…</p>}
+      {supplierCategories.isError && (
+        <p role="alert" className="mb-4 text-destructive">
+          Não foi possível carregar as categorias de fornecedor: {supplierCategories.error.message}
+        </p>
+      )}
 
       {categories.isSuccess &&
         (kind === "expense" ? (

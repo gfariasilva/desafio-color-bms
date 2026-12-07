@@ -133,8 +133,9 @@ const categoryRows = (category: MonthExpenseCategory): SpreadsheetRow[] => [
 
 /**
  * RN-18: the suppliers, grouped by supplier category when there are blocks: a bold row with the
- * block's name and its subtotal in column D (under "Subtotal"), then its suppliers. Column B
- * still holds only supplier totals. Without blocks, the suppliers are a flat list.
+ * block's name, its suppliers, then "Subtotal <name>" with the value in column C. Column B
+ * keeps only category totals and column D only subcategory subtotals (RN-17), so a manual sum
+ * of either never mixes two kinds of total. Without blocks, the suppliers are a flat list.
  */
 function supplierRows(suppliers: MonthExpenseGroup): SpreadsheetRow[] {
   if (suppliers.supplierCategories.length === 0) {
@@ -142,16 +143,12 @@ function supplierRows(suppliers: MonthExpenseGroup): SpreadsheetRow[] {
   }
   const byId = new Map(suppliers.categories.map((c) => [c.expenseCategoryId, c]));
   return suppliers.supplierCategories.flatMap((block) => [
-    row("section", [
-      text(block.active ? block.name : `${block.name} (inativa)`),
-      null,
-      null,
-      cents(block.subtotalCents),
-    ]),
+    row("section", [text(block.active ? block.name : `${block.name} (inativa)`)]),
     ...block.expenseCategoryIds.flatMap((id) => {
       const supplier = byId.get(id);
       return supplier ? categoryRows(supplier) : [];
     }),
+    row("total", [text(`Subtotal ${block.name}`), null, cents(block.subtotalCents)]),
   ]);
 }
 

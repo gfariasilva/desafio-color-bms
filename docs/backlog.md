@@ -2402,13 +2402,14 @@ Mostra o total de cada categoria no mês (por data de pagamento), com os fornece
     - a supplier category on a Geral category → 409;
     - an unknown or inactive one → 400 (a supplier may keep its own deactivated one);
     - moving to Geral clears it.
-  - Audit: entity `supplier_category`. The expense category snapshot gains `supplierCategory`, the **name** rather than the id the scope suggested (owner-approved, as `expenseSubcategory` in #31).
-- **Spreadsheet:** monthly "Despesas gerais": inside Fornecedores, each block is a bold row with its name (and "(inativa)") and its subtotal in column D (under "Subtotal"), then its suppliers with their totals in column B. Column B still holds only category totals.
+  - Audit: entity `supplier_category`. A **supplier**'s snapshot gains `supplierCategory`, the **name** rather than the id the scope suggested (owner-approved, as `expenseSubcategory` in #31). Geral categories never have the key (code review).
+- **Spreadsheet:** monthly "Despesas gerais": inside Fornecedores, each block is a bold row with its name (and "(inativa)"), its suppliers with their totals in column B, then "Subtotal <name>" with the value in **column C**. Column B keeps only category totals and column D only subcategory subtotals, so a manual sum of either never mixes two kinds of total (code review, owner-approved option (a)).
 - **Web:**
   - Cadastros › **Categorias de fornecedores** (`/cadastros/categorias-fornecedor`, hub card with `Boxes`) is a `CatalogListPage`.
   - Categorias de despesa: the Fornecedores table has a **Categoria** column ("—" when none, "(inativa)"). The row's edit form gets a "Categoria de fornecedor" select ("Sem categoria", the active ones, plus its own inactive one), shown only while the form's group is Fornecedores.
   - FR-21 shows each block row (name, entries, subtotal) with its suppliers indented below; the drill-down is unchanged.
 - **E2E:** `e2e/tests/supplier-categories.spec.ts`.
+- **Code review:** on Categorias de despesa, a supplier's Categoria cell shows "…" (not empty) while the supplier categories load or if they fail (an alert says so), and the edit field keeps the current one selected, so it never looks cleared.
 - **Not done:** the "Nova categoria" form does not take a supplier category; set it from the row afterwards. The day report and the daily sheet are unchanged (they list categories, not suppliers grouped).
 - **For #34:** create the supplier categories with the owner and set each supplier's (Q-12); the monthly files of past months regroup only when they are rewritten.
 

@@ -424,6 +424,36 @@ describe("Categorias de fornecedores (FR-39)", () => {
     );
   });
 
+  it("FR-39: when the supplier categories fail to load, says so and keeps the current one", async () => {
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input).startsWith("/api/supplier-categories")
+        ? new Response(JSON.stringify({ error: "Falha no servidor." }), { status: 500 })
+        : answer(input, init),
+    );
+    renderAt("/cadastros/categorias-despesa");
+    expect(
+      await screen.findByText(/Não foi possível carregar as categorias de fornecedor/),
+    ).toBeVisible();
+    const kalunga = screen.getByText("Kalunga").closest("tr") as HTMLElement;
+    expect(within(kalunga).getByText("…")).toBeInTheDocument();
+    const suzano = screen.getByText("Suzano").closest("tr") as HTMLElement;
+    expect(within(suzano).getByText("—")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Renomear Kalunga" }));
+    const select = screen.getByLabelText("Categoria de fornecedor de Kalunga");
+    expect(select).toHaveValue("11");
+    // Saving a rename keeps the category: nothing about it is sent.
+    const input = screen.getByLabelText("Novo nome de Kalunga");
+    fireEvent.change(input, { target: { value: "Kalunga SP" } });
+    fireEvent.submit(input.closest("form") as HTMLFormElement);
+    await waitFor(() =>
+      expect(writes()).toEqual([
+        { method: "PATCH", url: "/api/expense-categories/2", body: { name: "Kalunga SP" } },
+      ]),
+    );
+  });
+
   it("FR-39: clears a supplier's category with Sem categoria; moving it to Geral hides the field", async () => {
     renderAt("/cadastros/categorias-despesa");
     fireEvent.click(await screen.findByRole("button", { name: "Renomear Kalunga" }));
