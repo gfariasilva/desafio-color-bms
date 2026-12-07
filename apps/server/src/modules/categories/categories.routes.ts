@@ -4,8 +4,10 @@ import {
   CATEGORY_TEXTS,
   createExpenseCategoryInputSchema,
   createSaleCategoryInputSchema,
+  createSupplierCategoryInputSchema,
   updateExpenseCategoryInputSchema,
   updateSaleCategoryInputSchema,
+  updateSupplierCategoryInputSchema,
 } from "@color-bms/core";
 import type { DatabaseConnection } from "../../db/client";
 import { registerOrderedListRoutes } from "../../http/ordered-list-routes";
@@ -18,8 +20,10 @@ import {
 } from "./categories.repository";
 
 /**
- * FR-14: /api/sale-categories (abas) and /api/expense-categories, with the same endpoints:
- * GET (list), POST (create), PATCH /:id (rename, activate, group), PUT /order, DELETE /:id.
+ * FR-14: /api/sale-categories (abas), /api/expense-categories and (FR-39)
+ * /api/supplier-categories, with the same endpoints: GET (list), POST (create), PATCH /:id
+ * (rename, activate; expense categories also group and supplier category), PUT /order,
+ * DELETE /:id.
  */
 export function registerCategoryRoutes(
   app: FastifyInstance,
@@ -53,6 +57,21 @@ export function registerCategoryRoutes(
       update: (id, changes) => updateCategory(db, "expense", id, changes, now()),
       reorder: (ids) => reorderCategories(db, "expense", ids, now()),
       remove: (id) => deleteCategory(db, "expense", id, now()),
+    },
+  });
+
+  registerOrderedListRoutes(app, {
+    url: "/api/supplier-categories",
+    key: "categories",
+    notFound: CATEGORY_TEXTS.supplier_category.notFound,
+    createSchema: createSupplierCategoryInputSchema,
+    updateSchema: updateSupplierCategoryInputSchema,
+    repository: {
+      list: (active) => listCategories(db, "supplier_category", active),
+      create: (input) => createCategory(db, "supplier_category", input, now()),
+      update: (id, changes) => updateCategory(db, "supplier_category", id, changes, now()),
+      reorder: (ids) => reorderCategories(db, "supplier_category", ids, now()),
+      remove: (id) => deleteCategory(db, "supplier_category", id, now()),
     },
   });
 }

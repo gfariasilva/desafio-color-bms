@@ -1,9 +1,11 @@
 import { z } from "zod";
 
 /**
- * FR-14: categories. There are two independent lists:
+ * FR-14: categories. There are three independent lists:
  * - sale tabs ("abas", spec §3), used by sales;
- * - general-expense categories, in two groups, used by general expenses (RN-08).
+ * - general-expense categories, in two groups, used by general expenses (RN-08);
+ * - supplier categories (FR-39, RN-18), used by the suppliers (the expense categories of the
+ *   Fornecedores de materiais group) to group them in the reports.
  *
  * Both can be created, renamed, deactivated, reactivated and reordered. A category is only
  * deleted if it was never used. Names are unique per list, ignoring case and accents.
@@ -161,6 +163,11 @@ export type SaleCategory = z.infer<typeof saleCategorySchema>;
 
 export const expenseCategorySchema = saleCategorySchema.extend({
   group: z.enum(EXPENSE_CATEGORY_GROUPS),
+  /**
+   * FR-39 / RN-18: the supplier category ("Categoria") of a supplier; always null in the Geral
+   * group. At most one, optional.
+   */
+  supplierCategoryId: z.number().int().positive().nullable(),
 });
 export type ExpenseCategory = z.infer<typeof expenseCategorySchema>;
 
@@ -207,13 +214,22 @@ export const updateSaleCategoryInputSchema = z
   .refine(somethingToChange.check, somethingToChange.message);
 export type UpdateSaleCategoryInput = z.infer<typeof updateSaleCategoryInputSchema>;
 
-/** PATCH body: rename, (de)activate and/or move to another group. */
+/**
+ * PATCH body: rename, (de)activate, move to another group and/or (suppliers only, FR-39) set
+ * or clear (null) the supplier category.
+ */
 export const updateExpenseCategoryInputSchema = z
   .object(
     {
       name: categoryNameSchema.optional(),
       active: activeSchema.optional(),
       group: groupSchema.optional(),
+      supplierCategoryId: z
+        .number({ message: "Categoria de fornecedor inválida." })
+        .int("Categoria de fornecedor inválida.")
+        .positive("Categoria de fornecedor inválida.")
+        .nullable()
+        .optional(),
     },
     INVALID_BODY,
   )
@@ -235,8 +251,8 @@ export const reorderCategoriesInputSchema = z.object(
 );
 export type ReorderCategoriesInput = z.infer<typeof reorderCategoriesInputSchema>;
 
-/** The two category lists, and their pt-BR texts (error messages, labels). */
-export const CATEGORY_KINDS = ["sale", "expense"] as const;
+/** The three category lists, and their pt-BR texts (error messages, labels). */
+export const CATEGORY_KINDS = ["sale", "expense", "supplier_category"] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 
 export const CATEGORY_TEXTS: Record<
@@ -254,6 +270,12 @@ export const CATEGORY_TEXTS: Record<
     duplicate: "Já existe uma categoria de despesa com esse nome.",
     inUse:
       "Esta categoria já tem lançamentos e não pode ser excluída. Desative-a para que não apareça mais no lançamento de despesas.",
+  },
+  supplier_category: {
+    notFound: "Categoria de fornecedor não encontrada.",
+    duplicate: "Já existe uma categoria de fornecedor com esse nome.",
+    inUse:
+      "Esta categoria de fornecedor está em uso por algum fornecedor e não pode ser excluída. Desative-a para que não seja mais oferecida.",
   },
 };
 

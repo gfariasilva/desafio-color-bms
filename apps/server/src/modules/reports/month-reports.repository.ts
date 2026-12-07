@@ -65,7 +65,7 @@ export function getMonthIncome(
   });
 }
 
-/** FR-21: Relatório Mês – Despesas gerais (RN-08). */
+/** FR-21: Relatório Mês – Despesas gerais (RN-08), suppliers by supplier category (RN-18). */
 export function getMonthGeneralExpenses(
   db: AppDatabase,
   yearMonth: YearMonth,
@@ -74,6 +74,7 @@ export function getMonthGeneralExpenses(
     yearMonth,
     categories: listCategories(db, "expense"),
     subcategories: listExpenseSubcategories(db),
+    supplierCategories: listCategories(db, "supplier_category"),
     expenses: listGeneralExpensesOfMonth(db, yearMonth),
   });
 }

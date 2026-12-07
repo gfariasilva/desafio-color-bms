@@ -11,7 +11,12 @@ const HEADERS: Record<CatalogListKind, { title: string; description: string }> =
   expense: {
     title: "Categorias de despesa",
     description:
-      "Cada saída diária pertence a uma categoria. Os fornecedores ficam no grupo Fornecedores de materiais.",
+      "Cada saída diária pertence a uma categoria. Os fornecedores ficam no grupo Fornecedores de materiais, cada um com a sua categoria de fornecedor (opcional).",
+  },
+  supplier_category: {
+    title: "Categorias de fornecedores",
+    description:
+      "O que cada fornecedor vende (Toners, Papelaria…). Escolha a categoria de cada fornecedor em Categorias de despesa; os relatórios agrupam os fornecedores por ela.",
   },
   payment_method: {
     title: "Formas de pagamento",
@@ -26,8 +31,8 @@ const HEADERS: Record<CatalogListKind, { title: string; description: string }> =
 };
 
 /**
- * Cadastros › Abas de venda / Categorias de despesa (FR-14) and Formas de pagamento /
- * Maquininhas (FR-15).
+ * Cadastros › Abas de venda / Categorias de despesa (FR-14), Categorias de fornecedores
+ * (FR-39) and Formas de pagamento / Maquininhas (FR-15).
  */
 export function CatalogListPage({ kind }: { kind: CatalogListKind }) {
   return (
@@ -37,6 +42,14 @@ export function CatalogListPage({ kind }: { kind: CatalogListKind }) {
         <Link to="/cadastros" className="text-primary underline-offset-4 hover:underline">
           ← Cadastros
         </Link>
+        {kind === "supplier_category" && (
+          <Link
+            to="/cadastros/categorias-despesa"
+            className="text-primary underline-offset-4 hover:underline"
+          >
+            Categorias de despesa →
+          </Link>
+        )}
         {kind === "card_machine" && (
           <Link to="/cadastros/taxas" className="text-primary underline-offset-4 hover:underline">
             Tabela de taxas →

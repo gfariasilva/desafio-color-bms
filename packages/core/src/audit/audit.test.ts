@@ -23,6 +23,7 @@ describe("audit vocabulary (FR-18)", () => {
         "sale_category",
         "expense_category",
         "expense_subcategory",
+        "supplier_category",
         "payment_method",
         "card_machine",
         "card_fee",
@@ -104,6 +105,11 @@ describe("describeAuditChanges (FR-18: before and after values)", () => {
   it("FR-38: labels expense subcategories and an expense's subcategory in pt-BR", () => {
     expect(AUDIT_ENTITY_LABELS.expense_subcategory).toBe("Subcategoria de despesa");
     expect(AUDIT_FIELD_LABELS.expenseSubcategory).toBe("Subcategoria");
+  });
+
+  it("FR-39: labels supplier categories and a supplier's category in pt-BR", () => {
+    expect(AUDIT_ENTITY_LABELS.supplier_category).toBe("Categoria de fornecedor");
+    expect(AUDIT_FIELD_LABELS.supplierCategory).toBe("Categoria de fornecedor");
   });
 
   it("FR-14: shows an expense category's group in pt-BR", () => {

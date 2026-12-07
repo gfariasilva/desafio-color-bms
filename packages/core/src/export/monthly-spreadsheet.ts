@@ -11,8 +11,9 @@ import type {
   MonthFixedExpensesReport,
 } from "../reports/month-fixed-expenses";
 import type {
-  MonthGeneralExpensesResponse,
   MonthExpenseCategory,
+  MonthExpenseGroup,
+  MonthGeneralExpensesResponse,
 } from "../reports/month-general-expenses";
 import type { MonthIncomeResponse } from "../reports/month-income";
 import type { MonthSummary } from "../reports/month-summary";
@@ -35,7 +36,8 @@ import {
  * - "Entradas": the days × tabs grid, the totals per payment method, the Entrada mensal, the
  *   fees and the net (FR-20, RN-06).
  * - "Despesas gerais": the total per category (with its subcategory subtotals, RN-17), the
- *   Fornecedores de materiais group, its subtotal and the total geral (FR-21, RN-08); then
+ *   Fornecedores de materiais group (by supplier category, RN-18), its subtotal and the total
+ *   geral (FR-21, RN-08); then
  *   every entry of the month with its subcategory (decision #28: once the Excel is dropped
  *   this file is the owner's record).
  * - "Despesas fixas": each bill with due date, expected and paid amounts, payment date and
@@ -129,6 +131,27 @@ const categoryRows = (category: MonthExpenseCategory): SpreadsheetRow[] => [
   ),
 ];
 
+/**
+ * RN-18: the suppliers, grouped by supplier category when there are blocks: a bold row with the
+ * block's name, its suppliers, then "Subtotal <name>" with the value in column C. Column B
+ * keeps only category totals and column D only subcategory subtotals (RN-17), so a manual sum
+ * of either never mixes two kinds of total. Without blocks, the suppliers are a flat list.
+ */
+function supplierRows(suppliers: MonthExpenseGroup): SpreadsheetRow[] {
+  if (suppliers.supplierCategories.length === 0) {
+    return suppliers.categories.flatMap(categoryRows);
+  }
+  const byId = new Map(suppliers.categories.map((c) => [c.expenseCategoryId, c]));
+  return suppliers.supplierCategories.flatMap((block) => [
+    row("section", [text(block.active ? block.name : `${block.name} (inativa)`)]),
+    ...block.expenseCategoryIds.flatMap((id) => {
+      const supplier = byId.get(id);
+      return supplier ? categoryRows(supplier) : [];
+    }),
+    row("total", [text(`Subtotal ${block.name}`), null, cents(block.subtotalCents)]),
+  ]);
+}
+
 /** One general expense of the month (FR-21 drill-down). */
 function entryRow(expense: Expense): SpreadsheetRow {
   return row("normal", [
@@ -162,7 +185,7 @@ function despesasGeraisSheet(report: MonthGeneralExpensesResponse): SpreadsheetS
     ...general.categories.flatMap(categoryRows),
     row("total", [text("Subtotal Geral"), cents(general.subtotalCents)]),
     row("section", [text("Fornecedores de materiais")]),
-    ...suppliers.categories.flatMap(categoryRows),
+    ...supplierRows(suppliers),
     row("total", [text("Subtotal Fornecedores de materiais"), cents(suppliers.subtotalCents)]),
     row("total", [text("Total geral"), cents(report.totalCents)]),
     BLANK_ROW,

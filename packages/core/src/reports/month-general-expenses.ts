@@ -8,6 +8,10 @@ import {
   WITHOUT_SUBCATEGORY_LABEL,
   type ExpenseSubcategory,
 } from "../catalog/expense-subcategories";
+import {
+  WITHOUT_SUPPLIER_CATEGORY_LABEL,
+  type SupplierCategory,
+} from "../catalog/supplier-categories";
 import { expensesTotalCents } from "../expenses/expense-totals";
 import { expenseSchema, type Expense } from "../expenses/expenses";
 import { yearMonthSchema, type YearMonth } from "../time/year-month";
@@ -41,6 +45,8 @@ export const monthExpenseCategorySchema = z.object({
   order: z.number().int(),
   active: z.boolean(),
   group: z.enum(EXPENSE_CATEGORY_GROUPS),
+  /** RN-18: the supplier's current supplier category; always null in the Geral group. */
+  supplierCategoryId: z.number().int().nullable(),
   /** RN-08: Σ amount of the category's general expenses paid in the month. */
   totalCents: z.number().int(),
   /**
@@ -54,10 +60,34 @@ export const monthExpenseCategorySchema = z.object({
 });
 export type MonthExpenseCategory = z.infer<typeof monthExpenseCategorySchema>;
 
+/**
+ * RN-18: one supplier category of the month with its suppliers, or "Sem categoria" (id null):
+ * the suppliers that have none.
+ */
+export const monthSupplierCategorySchema = z.object({
+  supplierCategoryId: z.number().int().nullable(),
+  name: z.string(),
+  active: z.boolean(),
+  /** Σ totals of its suppliers in the month. */
+  subtotalCents: z.number().int(),
+  expenseCount: z.number().int(),
+  /** Its suppliers, in display order: ids of the group's `categories`. */
+  expenseCategoryIds: z.array(z.number().int()),
+});
+export type MonthSupplierCategory = z.infer<typeof monthSupplierCategorySchema>;
+
 /** One group of categories (Geral or Fornecedores de materiais) with its subtotal. */
 export const monthExpenseGroupSchema = z.object({
   categories: z.array(monthExpenseCategorySchema),
   subtotalCents: z.number().int(),
+  /**
+   * FR-21 / RN-18 (Fornecedores only): the suppliers grouped by supplier category, then "Sem
+   * categoria" (always last). Σ subtotals = `subtotalCents`, and every supplier of `categories`
+   * is in exactly one block. Empty when no supplier category is listed (none active and none
+   * used by a listed supplier): the suppliers are then shown as a flat list. Always empty in
+   * the Geral group.
+   */
+  supplierCategories: z.array(monthSupplierCategorySchema),
 });
 export type MonthExpenseGroup = z.infer<typeof monthExpenseGroupSchema>;
 
@@ -80,11 +110,14 @@ export type MonthGeneralExpensesResponse = z.infer<typeof monthGeneralExpensesRe
  *   order, split into the two groups (spec §6.1 "CategoriaDespesa").
  * - RN-17: inside a category, the same rule lists its subcategories, then "Sem subcategoria".
  *   They only split the category's total, which stays the RN-08 total.
+ * - RN-18: the suppliers are grouped by their **current** supplier category, then "Sem
+ *   categoria". The blocks only group the Fornecedores subtotal; they never change it.
  */
 export function buildMonthGeneralExpenses(input: {
   yearMonth: YearMonth;
   categories: readonly ExpenseCategory[];
   subcategories: readonly ExpenseSubcategory[];
+  supplierCategories: readonly SupplierCategory[];
   expenses: readonly Expense[];
 }): MonthGeneralExpensesResponse {
   const ofMonth = input.expenses
@@ -117,6 +150,8 @@ export function buildMonthGeneralExpenses(input: {
         order: category.order,
         active: category.active,
         group: category.group,
+        // RN-18: only suppliers have one (the database also refuses it on Geral).
+        supplierCategoryId: category.group === "suppliers" ? category.supplierCategoryId : null,
         totalCents: expensesTotalCents(expenses),
         subcategories: subcategoryLines(
           input.subcategories.filter((sub) => sub.expenseCategoryId === category.id),
@@ -131,6 +166,8 @@ export function buildMonthGeneralExpenses(input: {
     return {
       categories: list,
       subtotalCents: list.reduce((sum, category) => sum + category.totalCents, 0),
+      supplierCategories:
+        name === "suppliers" ? supplierBlocks(input.supplierCategories, list) : [],
     };
   };
   const general = group("general");
@@ -174,4 +211,47 @@ function subcategoryLines(
     .map((sub) => line(sub.id, sub.name, sub.active));
   if (listed.length === 0) return [];
   return [...listed, line(null, WITHOUT_SUBCATEGORY_LABEL, true)];
+}
+
+/**
+ * RN-18: the supplier blocks: each active supplier category (and each inactive one with a
+ * listed supplier), in display order, then "Sem categoria". None when no supplier category is
+ * listed, so the suppliers stay a flat list. A supplier whose category is not listed (it
+ * cannot happen: an inactive one with a listed supplier is listed) would fall in "Sem
+ * categoria", so Σ blocks is always the Fornecedores subtotal.
+ */
+function supplierBlocks(
+  supplierCategories: readonly SupplierCategory[],
+  suppliers: readonly MonthExpenseCategory[],
+): MonthSupplierCategory[] {
+  const used = new Set(suppliers.map((supplier) => supplier.supplierCategoryId));
+  const listed = [...supplierCategories]
+    .sort((a, b) => a.order - b.order || a.id - b.id)
+    .filter((category) => category.active || used.has(category.id));
+  if (listed.length === 0) return [];
+
+  const listedIds = new Set(listed.map((category) => category.id));
+  const block = (
+    supplierCategoryId: number | null,
+    name: string,
+    active: boolean,
+  ): MonthSupplierCategory => {
+    const own = suppliers.filter((supplier) =>
+      supplierCategoryId === null
+        ? supplier.supplierCategoryId === null || !listedIds.has(supplier.supplierCategoryId)
+        : supplier.supplierCategoryId === supplierCategoryId,
+    );
+    return {
+      supplierCategoryId,
+      name,
+      active,
+      subtotalCents: own.reduce((sum, supplier) => sum + supplier.totalCents, 0),
+      expenseCount: own.reduce((sum, supplier) => sum + supplier.expenses.length, 0),
+      expenseCategoryIds: own.map((supplier) => supplier.expenseCategoryId),
+    };
+  };
+  return [
+    ...listed.map((category) => block(category.id, category.name, category.active)),
+    block(null, WITHOUT_SUPPLIER_CATEGORY_LABEL, true),
+  ];
 }

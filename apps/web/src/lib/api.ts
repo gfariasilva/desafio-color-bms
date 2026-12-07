@@ -36,6 +36,11 @@ import {
   expenseSubcategorySchema,
   saleCategoryListResponseSchema,
   saleCategorySchema,
+  supplierCategoryListResponseSchema,
+  supplierCategorySchema,
+  type CreateSupplierCategoryInput,
+  type SupplierCategory,
+  type UpdateSupplierCategoryInput,
   type CreateExpenseCategoryInput,
   type CreateExpenseSubcategoryInput,
   type ExpenseSubcategory,
@@ -204,6 +209,8 @@ export const QUERY_KEYS = {
   expense: ["categories", "expense"],
   /** FR-38: under "categories", so any category change refreshes them too. */
   expense_subcategory: ["categories", "expenseSubcategory"],
+  /** FR-39: under "categories", like the expense categories that point to them. */
+  supplier_category: ["categories", "supplierCategory"],
   payment_method: ["paymentMethods"],
   card_machine: ["cardMachines"],
   card_fees: ["cardFees"],
@@ -512,6 +519,27 @@ export const api = {
       ).then((r) => r.subcategories),
     remove: (id: number): Promise<void> =>
       requestJson("DELETE", `/api/expense-subcategories/${id}`, undefined),
+  },
+
+  /** FR-39: supplier categories (Toners, Papelaria…), in display order. */
+  supplierCategories: {
+    list: (): Promise<SupplierCategory[]> =>
+      getJson("/api/supplier-categories", supplierCategoryListResponseSchema).then(
+        (r) => r.categories,
+      ),
+    create: (input: CreateSupplierCategoryInput): Promise<SupplierCategory> =>
+      requestJson("POST", "/api/supplier-categories", input, supplierCategorySchema),
+    update: (id: number, changes: UpdateSupplierCategoryInput): Promise<SupplierCategory> =>
+      requestJson("PATCH", `/api/supplier-categories/${id}`, changes, supplierCategorySchema),
+    reorder: (ids: number[]): Promise<SupplierCategory[]> =>
+      requestJson(
+        "PUT",
+        "/api/supplier-categories/order",
+        { ids },
+        supplierCategoryListResponseSchema,
+      ).then((r) => r.categories),
+    remove: (id: number): Promise<void> =>
+      requestJson("DELETE", `/api/supplier-categories/${id}`, undefined),
   },
 
   /** FR-15: payment methods (formas de pagamento), in display order. */

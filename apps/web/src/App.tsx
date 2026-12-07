@@ -78,6 +78,10 @@ export function AppRoutes() {
         <Route path="cadastros/abas" element={<CatalogListPage kind="sale" />} />
         <Route path="cadastros/categorias-despesa" element={<CatalogListPage kind="expense" />} />
         <Route
+          path="cadastros/categorias-fornecedor"
+          element={<CatalogListPage kind="supplier_category" />}
+        />
+        <Route
           path="cadastros/formas-pagamento"
           element={<CatalogListPage kind="payment_method" />}
         />
