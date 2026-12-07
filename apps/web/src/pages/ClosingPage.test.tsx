@@ -759,6 +759,23 @@ describe("FR-36: the investment reserve on Fechamento", () => {
     expect(posts[0]?.body).toMatchObject({ investmentRatePpm: 30000 });
   });
 
+  it("FR-36: a rate typed but not saved blocks the closing until it is saved", async () => {
+    await openPage();
+    fireEvent.change(screen.getByLabelText("Taxa do dia (%)"), { target: { value: "5" } });
+    fireEvent.change(counted(), { target: { value: "90,00" } });
+    submit();
+    expect(
+      await screen.findByText("Salve a taxa do dia (Enter no campo Taxa do dia) antes de fechar."),
+    ).toBeInTheDocument();
+    expect(posts).toHaveLength(0);
+
+    fireEvent.submit(screen.getByRole("form", { name: "Taxa de investimento do dia" }));
+    await waitFor(() => expect(rates).toEqual([50000]));
+    submit();
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]?.body).toMatchObject({ investmentRatePpm: 50000 });
+  });
+
   it("FR-36: a closed day shows the rate read-only and says to reopen the day", async () => {
     day = closedDay({ openingCashCents: 12500, countedCashCents: 9000 });
     day = {

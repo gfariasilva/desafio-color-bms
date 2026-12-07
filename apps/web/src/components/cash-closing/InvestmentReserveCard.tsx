@@ -15,6 +15,8 @@ interface InvestmentReserveCardProps {
   reserve: DayInvestmentReserveResponse;
   /** FR-36: saves the day's rate (null: back to the default); rejects with a pt-BR Error. */
   onSave: (ratePpm: number | null) => Promise<unknown>;
+  /** FR-36: tells the closing form about a save in flight or a typed rate not saved yet. */
+  onDraftChange?: (draft: { saving: boolean; unsaved: boolean }) => void;
 }
 
 /** The rate as the owner types it, without "%": 30000 → "3", 35000 → "3,5". */
@@ -29,7 +31,11 @@ const rateText = (ratePpm: number) => formatInvestmentRate(ratePpm).slice(0, -1)
  * (Saldo inicial → Contado → Enter, CS-4) does not change. On a closed day it is read-only and
  * says why (RN-14: reopen the day to change the rate, FR-09).
  */
-export function InvestmentReserveCard({ reserve, onSave }: InvestmentReserveCardProps) {
+export function InvestmentReserveCard({
+  reserve,
+  onSave,
+  onDraftChange,
+}: InvestmentReserveCardProps) {
   const [text, setText] = useState(() => rateText(reserve.ratePpm));
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
@@ -39,6 +45,13 @@ export function InvestmentReserveCard({ reserve, onSave }: InvestmentReserveCard
   useEffect(() => {
     setText(rateText(reserve.ratePpm));
   }, [reserve.ratePpm, reserve.date]);
+
+  const readOnly = reserve.readOnly !== null;
+  // Unsaved: what is typed is not the rate in effect (an invalid text counts as unsaved).
+  const unsaved = !readOnly && parseInvestmentRateInput(text) !== reserve.ratePpm;
+  useEffect(() => {
+    onDraftChange?.({ saving: pending, unsaved });
+  }, [onDraftChange, pending, unsaved]);
 
   async function save(ratePpm: number | null) {
     setPending(true);
@@ -71,7 +84,6 @@ export function InvestmentReserveCard({ reserve, onSave }: InvestmentReserveCard
     void save(ratePpm);
   }
 
-  const readOnly = reserve.readOnly !== null;
   const source = readOnly
     ? null
     : reserve.ownRatePpm === null

@@ -11,7 +11,10 @@ import {
   type DayOpeningCash,
   type ReopenDayInput,
 } from "@color-bms/core";
-import { CashClosingForm } from "@/components/cash-closing/CashClosingForm";
+import {
+  CashClosingForm,
+  type InvestmentRateDraft,
+} from "@/components/cash-closing/CashClosingForm";
 import { ClosedDaySummary } from "@/components/cash-closing/ClosedDaySummary";
 import { DayPaymentTotals } from "@/components/cash-closing/DayPaymentTotals";
 import { InvestmentReserveCard } from "@/components/cash-closing/InvestmentReserveCard";
@@ -49,6 +52,12 @@ export function ClosingPage() {
   const linkedDate = searchParams.get("data");
   const [dateText, setDateText] = useState(linkedDate && isCivilDate(linkedDate) ? linkedDate : "");
   const [saved, setSaved] = useState<string | null>(null);
+  // FR-36: the investment card's rate field, so the closing waits for a save and refuses a
+  // rate typed but not saved. The card is keyed by date and reports again on each day.
+  const [rateDraft, setRateDraft] = useState<InvestmentRateDraft>({
+    saving: false,
+    unsaved: false,
+  });
 
   const today = useQuery({ queryKey: QUERY_KEYS.today, queryFn: api.today });
 
@@ -222,6 +231,8 @@ export function ClosingPage() {
             </div>
             <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed />
             <InvestmentReserveCard
+              // Its own key: the form beside it is keyed by the date too.
+              key={`investment-${data.date}`}
               reserve={data.investmentReserve}
               onSave={(ratePpm) => saveInvestmentRate(data.date, ratePpm)}
             />
@@ -237,11 +248,15 @@ export function ClosingPage() {
               day={data}
               onClose={(input) => close(data.date, input)}
               onSaveOpeningCash={(cents) => saveOpeningCash(data.date, cents)}
+              investmentRate={rateDraft}
             />
             <DayPaymentTotals date={data.date} totals={data.paymentTotals} closed={false} />
             <InvestmentReserveCard
+              // Its own key: the form beside it is keyed by the date too.
+              key={`investment-${data.date}`}
               reserve={data.investmentReserve}
               onSave={(ratePpm) => saveInvestmentRate(data.date, ratePpm)}
+              onDraftChange={setRateDraft}
             />
           </div>
         ) : null}

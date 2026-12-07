@@ -205,6 +205,16 @@ describe("FR-33: PUT /api/settings", () => {
     });
   });
 
+  it("FR-36: a stored default rate above 100% (hand-edited row) reads as 3%", async () => {
+    await startApp();
+    connection.sqlite
+      .prepare(
+        "insert into settings (key, value, updated_at) values ('defaultInvestmentRatePpm', '2000000', '2026-11-18T12:00:00.000Z')",
+      )
+      .run();
+    expect(await getSettings()).toMatchObject({ defaultInvestmentRatePpm: 30000 });
+  });
+
   it("FR-33: saving the defaults on a fresh database writes nothing", async () => {
     await startApp();
     expect((await put(defaults)).statusCode).toBe(200);

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import {
   DEFAULT_SETTINGS,
   isAbsoluteFolderPath,
+  RATE_PPM_MAX,
   sameFolderPath,
   SETTING_KEYS,
   type SettingKey,
@@ -69,6 +70,15 @@ function storedInteger(value: string | undefined, fallback: number): number {
   return Number.isSafeInteger(parsed) ? parsed : fallback;
 }
 
+/**
+ * FR-36: the stored default investment rate, or 3% when it is outside 0%–100% (a hand-edited
+ * or restored row): RN-16 would refuse it and break Fechamento and every report.
+ */
+function storedRatePpm(value: string | undefined): number {
+  const ratePpm = storedInteger(value, DEFAULT_SETTINGS.defaultInvestmentRatePpm);
+  return ratePpm <= RATE_PPM_MAX ? ratePpm : DEFAULT_SETTINGS.defaultInvestmentRatePpm;
+}
+
 /** The stored settings, with the defaults for missing rows. */
 function storedSettings(rows: StoredRows): Settings {
   return {
@@ -81,10 +91,7 @@ function storedSettings(rows: StoredRows): Settings {
       DEFAULT_SETTINGS.cashDifferenceLimitCents,
     ),
     dueSoonDays: storedInteger(rows.dueSoonDays, DEFAULT_SETTINGS.dueSoonDays),
-    defaultInvestmentRatePpm: storedInteger(
-      rows.defaultInvestmentRatePpm,
-      DEFAULT_SETTINGS.defaultInvestmentRatePpm,
-    ),
+    defaultInvestmentRatePpm: storedRatePpm(rows.defaultInvestmentRatePpm),
   };
 }
 

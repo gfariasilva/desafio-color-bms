@@ -24,7 +24,17 @@ interface CashClosingFormProps {
   onClose: (input: CloseDayInput) => Promise<unknown>;
   /** FR-35: saves the day's opening cash (PUT); rejects with a pt-BR Error. */
   onSaveOpeningCash: (cents: number) => Promise<unknown>;
+  /** FR-36: the day's rate field on the investment card (a save in flight, a typed rate not saved). */
+  investmentRate?: InvestmentRateDraft;
 }
+
+/** FR-36: what the investment card reports about its rate field. */
+export interface InvestmentRateDraft {
+  saving: boolean;
+  unsaved: boolean;
+}
+
+const NO_RATE_DRAFT: InvestmentRateDraft = { saving: false, unsaved: false };
 
 /** Text typed in a money field → cents; undefined when blank, null when malformed. */
 function readMoney(text: string): number | null | undefined {
@@ -43,7 +53,12 @@ function readMoney(text: string): number | null | undefined {
  * day closes. With a difference the form asks to confirm: the difference is highlighted, focus
  * goes to Observação (optional) and Enter closes anyway; Esc goes back to Dinheiro contado.
  */
-export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosingFormProps) {
+export function CashClosingForm({
+  day,
+  onClose,
+  onSaveOpeningCash,
+  investmentRate = NO_RATE_DRAFT,
+}: CashClosingFormProps) {
   // FR-35: what the Saldo inicial field shows (saved value, suggestion or what is typed).
   const [opening, setOpening] = useState<OpeningCashDraft>(() => ({
     cents:
@@ -62,15 +77,16 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
   const countedField = useRef<HTMLInputElement>(null);
   const noteField = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
-  // FR-08: Enter while the opening cash is still being saved closes once the save is done, on
-  // the saved value (never on one the server does not hold yet). A failed save cancels it:
-  // the field shows why, and the owner fixes it and closes again.
+  // FR-08: Enter while the opening cash (or, FR-36, the day's investment rate) is still being
+  // saved closes once the save is done, on the saved value (never on one the server does not
+  // hold yet). A failed opening-cash save cancels it: the field shows why, and the owner fixes
+  // it and closes again. A failed rate save leaves the rate unsaved, which the submit refuses.
   const [submitAfterSave, setSubmitAfterSave] = useState(false);
   useEffect(() => {
-    if (!submitAfterSave || opening.saving) return;
+    if (!submitAfterSave || opening.saving || investmentRate.saving) return;
     setSubmitAfterSave(false);
     if (!opening.failed) form.current?.requestSubmit();
-  }, [submitAfterSave, opening.saving, opening.failed]);
+  }, [submitAfterSave, opening.saving, opening.failed, investmentRate.saving]);
 
   // The day's records or its opening cash changed (a refetch, a save): a difference confirmed
   // on the old terms is not confirmed any more (FR-08).
@@ -82,7 +98,7 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
   // the opening cash changes; a refusal from the server stays until the next try.
   useEffect(() => {
     if (localError.current) setError(null);
-  }, [opening.cents]);
+  }, [opening.cents, investmentRate.unsaved]);
 
   // RN-07, live: "—" until the values can be read.
   const openingCents = opening.cents;
@@ -117,8 +133,13 @@ export function CashClosingForm({ day, onClose, onSaveOpeningCash }: CashClosing
     event.preventDefault();
     // FR-08: never close on an opening cash that is still being saved.
     if (pending) return;
-    if (opening.saving) {
+    if (opening.saving || investmentRate.saving) {
       setSubmitAfterSave(true);
+      return;
+    }
+    // FR-36: the closing stamps the saved rate, so a rate typed but not saved must not be lost.
+    if (investmentRate.unsaved) {
+      failHere("Salve a taxa do dia (Enter no campo Taxa do dia) antes de fechar.");
       return;
     }
     if (openingCents === null || countedCents === null) {
