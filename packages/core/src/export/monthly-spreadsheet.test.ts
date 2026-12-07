@@ -55,9 +55,16 @@ const incomeRows: MonthIncomeRow[] = [
 ];
 
 const expenseCategories: ExpenseCategory[] = [
-  { id: 1, name: "Alimentação", order: 1, active: true, group: "general" },
-  { id: 2, name: "Acessórios", order: 2, active: true, group: "general" },
-  { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers" },
+  {
+    id: 1,
+    name: "Alimentação",
+    order: 1,
+    active: true,
+    group: "general",
+    supplierCategoryId: null,
+  },
+  { id: 2, name: "Acessórios", order: 2, active: true, group: "general", supplierCategoryId: null },
+  { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers", supplierCategoryId: null },
 ];
 
 // RN-17: Alimentação has the subcategory "Lanches"; Acessórios and Kalunga have none.
@@ -177,6 +184,7 @@ function makeInput(
     yearMonth: MONTH,
     categories: expenseCategories,
     subcategories: expenseSubcategories,
+    supplierCategories: [],
     expenses: generalExpenses,
   });
   const monthFixed = buildMonthFixedExpensesReport({ yearMonth: MONTH, expenses: fixedExpenses });
@@ -387,6 +395,84 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
     expect(columnB.reduce((sum, value) => sum + value, 0)).toBe(31850);
   });
 
+  it("FR-21 / RN-18: suppliers grouped by supplier category with its subtotal, then Sem categoria", () => {
+    const input = makeInput();
+    const categories = [
+      ...expenseCategories.map((c) => (c.id === 9 ? { ...c, supplierCategoryId: 31 } : c)),
+      {
+        id: 8,
+        name: "Casa Forte",
+        order: 8,
+        active: true,
+        group: "suppliers" as const,
+        supplierCategoryId: null,
+      },
+    ];
+    const grouped = buildMonthGeneralExpenses({
+      yearMonth: MONTH,
+      categories,
+      subcategories: expenseSubcategories,
+      supplierCategories: [
+        { id: 32, name: "Toners", order: 2, active: true },
+        { id: 31, name: "Papelaria", order: 1, active: true },
+      ],
+      expenses: generalExpenses,
+    });
+    const despesas = sheet("Despesas gerais", { ...input, generalExpenses: grouped });
+    const totals = block(despesas, "Totais por categoria (data de pagamento)");
+    const suppliers = totals.slice(
+      totals.findIndex((r) => textOf(r.cells[0]) === "Fornecedores de materiais"),
+    );
+    expect(suppliers).toEqual([
+      { style: "section", cells: [{ kind: "text", value: "Fornecedores de materiais" }] },
+      {
+        style: "section",
+        cells: [{ kind: "text", value: "Papelaria" }, null, null, { kind: "cents", value: 30000 }],
+      },
+      {
+        style: "normal",
+        cells: [
+          { kind: "text", value: "Kalunga" },
+          { kind: "cents", value: 30000 },
+        ],
+      },
+      {
+        style: "section",
+        cells: [{ kind: "text", value: "Toners" }, null, null, { kind: "cents", value: 0 }],
+      },
+      {
+        style: "section",
+        cells: [{ kind: "text", value: "Sem categoria" }, null, null, { kind: "cents", value: 0 }],
+      },
+      {
+        style: "normal",
+        cells: [
+          { kind: "text", value: "Casa Forte" },
+          { kind: "cents", value: 0 },
+        ],
+      },
+      {
+        style: "total",
+        cells: [
+          { kind: "text", value: "Subtotal Fornecedores de materiais" },
+          { kind: "cents", value: 30000 },
+        ],
+      },
+      {
+        style: "total",
+        cells: [
+          { kind: "text", value: "Total geral" },
+          { kind: "cents", value: 31850 },
+        ],
+      },
+    ]);
+    // Column B still only holds category totals, so a manual sum never counts twice (§7.3).
+    const columnB = totals.flatMap((r) =>
+      r.style === "normal" && r.cells[1]?.kind === "cents" ? [r.cells[1].value] : [],
+    );
+    expect(columnB.reduce((sum, value) => sum + value, 0)).toBe(31850);
+  });
+
   it("FR-21: every entry of the month, with date, category, description, means, till and amount", () => {
     const despesas = sheet("Despesas gerais");
     const entries = block(despesas, "Lançamentos");
@@ -433,6 +519,7 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
       yearMonth: MONTH,
       categories: expenseCategories,
       subcategories: expenseSubcategories,
+      supplierCategories: [],
       expenses: [],
     });
     const despesas = sheet("Despesas gerais", { ...input, generalExpenses: none });

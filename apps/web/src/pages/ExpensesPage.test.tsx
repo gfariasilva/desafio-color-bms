@@ -24,10 +24,24 @@ function renderAt(path: string) {
 const TODAY = "2026-11-18";
 
 const categories: ExpenseCategory[] = [
-  { id: 6, name: "Abastecimento moto", order: 1, active: true, group: "general" },
-  { id: 7, name: "Diversos", order: 2, active: false, group: "general" },
-  { id: 8, name: "Alimentação", order: 3, active: true, group: "general" },
-  { id: 13, name: "Kalunga", order: 4, active: true, group: "suppliers" },
+  {
+    id: 6,
+    name: "Abastecimento moto",
+    order: 1,
+    active: true,
+    group: "general",
+    supplierCategoryId: null,
+  },
+  { id: 7, name: "Diversos", order: 2, active: false, group: "general", supplierCategoryId: null },
+  {
+    id: 8,
+    name: "Alimentação",
+    order: 3,
+    active: true,
+    group: "general",
+    supplierCategoryId: null,
+  },
+  { id: 13, name: "Kalunga", order: 4, active: true, group: "suppliers", supplierCategoryId: null },
 ];
 
 // RN-17: Alimentação has an active and an inactive subcategory; the others have none.

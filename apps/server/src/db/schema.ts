@@ -75,6 +75,26 @@ export const saleCategories = sqliteTable(
  * General-expense categories (spec §6.1 "CategoriaDespesa", FR-14), in two groups:
  * `general` (Geral) and `suppliers` (Fornecedores de materiais). Seeded with RN-12.
  */
+/**
+ * Supplier categories (spec §6.1 "CategoriaFornecedor", FR-39, RN-18): what a supplier sells
+ * (Toners, Papelaria…), used to group the suppliers in the reports. Same list rules as the
+ * categories (FR-14). None is seeded (RN-12 1.1, Q-12).
+ */
+export const supplierCategories = sqliteTable(
+  "supplier_categories",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    name: text("name").notNull(),
+    /** `categoryNameKey(name)` from @color-bms/core: unique, ignoring case and accents. */
+    nameKey: text("name_key").notNull(),
+    /** Display order, 1-based. */
+    sortOrder: integer("sort_order").notNull(),
+    /** Inactive ones are not offered to the suppliers but stay in reports (FR-14). */
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+  },
+  (table) => [uniqueIndex("supplier_categories_name_key_unique").on(table.nameKey)],
+);
+
 export const expenseCategories = sqliteTable(
   "expense_categories",
   {
@@ -91,8 +111,16 @@ export const expenseCategories = sqliteTable(
     sortOrder: integer("sort_order").notNull(),
     /** Inactive categories are hidden from the expense form but stay in reports (FR-14). */
     active: integer("active", { mode: "boolean" }).notNull().default(true),
+    /**
+     * FR-39 / RN-18: a supplier's category, optional. Null in the Geral group: checked in the
+     * repository and by a trigger (`add_supplier_category_triggers`).
+     */
+    supplierCategoryId: integer("supplier_category_id").references(() => supplierCategories.id),
   },
-  (table) => [uniqueIndex("expense_categories_name_key_unique").on(table.nameKey)],
+  (table) => [
+    uniqueIndex("expense_categories_name_key_unique").on(table.nameKey),
+    index("expense_categories_supplier_category_idx").on(table.supplierCategoryId),
+  ],
 );
 
 /**

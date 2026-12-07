@@ -10,6 +10,7 @@ import {
   type ExpenseSubcategory,
   type PaymentMethod,
   type SaleCategory,
+  type SupplierCategory,
 } from "@color-bms/core";
 import { AppRoutes, ROUTER_FUTURE } from "@/App";
 
@@ -84,10 +85,26 @@ function income(yearMonth: string) {
 }
 
 const categories: ExpenseCategory[] = [
-  { id: 1, name: "Alimentação", order: 1, active: true, group: "general" },
-  { id: 2, name: "Diversos", order: 2, active: true, group: "general" },
-  { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers" },
+  {
+    id: 1,
+    name: "Alimentação",
+    order: 1,
+    active: true,
+    group: "general",
+    supplierCategoryId: null,
+  },
+  { id: 2, name: "Diversos", order: 2, active: true, group: "general", supplierCategoryId: null },
+  { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers", supplierCategoryId: null },
 ];
+
+/**
+ * RN-18: the supplier categories of the report, and Kalunga's. None by default (the suppliers
+ * are then a flat list); a test sets them.
+ */
+let supplierSetup: { categories: SupplierCategory[]; kalunga: number | null } = {
+  categories: [],
+  kalunga: null,
+};
 
 // RN-17: Alimentação has the subcategory "Lanches" (expense 2 is in it).
 const subcategories: ExpenseSubcategory[] = [
@@ -118,8 +135,11 @@ function expense(id: number, categoryId: number, day: string, amountCents: numbe
 function generalExpenses(yearMonth: string) {
   return buildMonthGeneralExpenses({
     yearMonth,
-    categories,
+    categories: categories.map((c) =>
+      c.id === 9 ? { ...c, supplierCategoryId: supplierSetup.kalunga } : c,
+    ),
     subcategories,
+    supplierCategories: supplierSetup.categories,
     expenses: [
       expense(1, 1, `${yearMonth}-03`, 2000),
       expense(2, 1, `${yearMonth}-04`, 1500),
@@ -133,6 +153,7 @@ let requested: string[];
 
 beforeEach(() => {
   requested = [];
+  supplierSetup = { categories: [], kalunga: null };
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -252,6 +273,34 @@ describe("FR-21: Relatórios › Mês – Despesas gerais", () => {
     ]);
     expect(screen.getByTestId("suppliers-subtotal")).toHaveTextContent("R$ 300,00");
     expect(screen.getByTestId("general-expenses-total")).toHaveTextContent("R$ 335,00");
+  });
+
+  it("RN-18: suppliers are grouped by supplier category with its subtotal, then Sem categoria", async () => {
+    supplierSetup = {
+      categories: [
+        { id: 31, name: "Toners", order: 1, active: true },
+        { id: 32, name: "Papelaria", order: 2, active: false },
+      ],
+      kalunga: 31,
+    };
+    renderAt("/relatorios/mes/despesas-gerais?mes=2026-10");
+    const table = await screen.findByRole("table", { name: "Despesas gerais por categoria" });
+    const rows = within(table)
+      .getAllByRole("row")
+      .map((row) => row.textContent?.replace(/\s+/g, " "));
+    expect(rows.slice(5)).toEqual([
+      "Fornecedores de materiais",
+      "Toners1R$ 300,00",
+      "Kalunga1R$ 300,00",
+      "Sem categoria0R$ 0,00",
+      "Subtotal Fornecedores de materiaisR$ 300,00",
+      "Total geralR$ 335,00",
+    ]);
+    expect(within(table).getByRole("rowheader", { name: "Toners" })).toBeInTheDocument();
+    expect(within(table).getByRole("rowheader", { name: "Sem categoria" })).toBeInTheDocument();
+    // The supplier keeps its drill-down inside its block.
+    fireEvent.click(screen.getByRole("button", { name: "Ver lançamentos de Kalunga" }));
+    expect(screen.getByRole("table", { name: "Lançamentos de Kalunga" })).toBeInTheDocument();
   });
 
   it("RN-17: the subcategory rows of a category add up to its total", async () => {

@@ -1,17 +1,39 @@
 import { describe, expect, it } from "vitest";
 import type { ExpenseCategory } from "../catalog/categories";
 import type { ExpenseSubcategory } from "../catalog/expense-subcategories";
+import type { SupplierCategory } from "../catalog/supplier-categories";
 import { generalExpensesOfMonthCents } from "../expenses/expense-totals";
 import type { Expense } from "../expenses/expenses";
 import { buildMonthGeneralExpenses } from "./month-general-expenses";
 
 const categories: ExpenseCategory[] = [
-  { id: 1, name: "Acessórios", order: 1, active: true, group: "general" },
-  { id: 2, name: "Alimentação", order: 2, active: true, group: "general" },
-  { id: 3, name: "Antiga", order: 3, active: false, group: "general" },
-  { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers" },
-  { id: 8, name: "Casa Forte", order: 8, active: true, group: "suppliers" },
-  { id: 10, name: "Fornecedor velho", order: 10, active: false, group: "suppliers" },
+  { id: 1, name: "Acessórios", order: 1, active: true, group: "general", supplierCategoryId: null },
+  {
+    id: 2,
+    name: "Alimentação",
+    order: 2,
+    active: true,
+    group: "general",
+    supplierCategoryId: null,
+  },
+  { id: 3, name: "Antiga", order: 3, active: false, group: "general", supplierCategoryId: null },
+  { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers", supplierCategoryId: null },
+  {
+    id: 8,
+    name: "Casa Forte",
+    order: 8,
+    active: true,
+    group: "suppliers",
+    supplierCategoryId: null,
+  },
+  {
+    id: 10,
+    name: "Fornecedor velho",
+    order: 10,
+    active: false,
+    group: "suppliers",
+    supplierCategoryId: null,
+  },
 ];
 
 // RN-17: subcategories of the Geral categories (ids 1 and 3); "Velha" is inactive.
@@ -20,6 +42,13 @@ const subcategories: ExpenseSubcategory[] = [
   { id: 51, expenseCategoryId: 1, name: "Películas", order: 1, active: true },
   { id: 53, expenseCategoryId: 1, name: "Velha", order: 3, active: false },
   { id: 54, expenseCategoryId: 3, name: "Da antiga", order: 4, active: false },
+];
+
+// RN-18: supplier categories; none is set on the suppliers above (each test sets its own).
+const supplierCategories: SupplierCategory[] = [
+  { id: 72, name: "Papelaria", order: 2, active: true },
+  { id: 71, name: "Toners", order: 1, active: true },
+  { id: 73, name: "Antiga", order: 3, active: false },
 ];
 
 let nextId = 1;
@@ -56,6 +85,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [
         expense(1, "2026-11-01", 1000),
         expense(1, "2026-11-30", 250),
@@ -82,6 +112,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses,
     });
     const all = [...report.general.categories, ...report.suppliers.categories];
@@ -97,6 +128,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [
         expense(1, "2026-11-01", 1000),
         expense(9, "2026-11-02", 30000),
@@ -116,6 +148,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [expense(3, "2026-11-05", 500), expense(10, "2026-11-06", 800)],
     });
     expect(report.general.categories.map((c) => c.name)).toContain("Antiga");
@@ -129,6 +162,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [late, early],
     });
     const food = report.general.categories.find((c) => c.name === "Alimentação")!;
@@ -141,6 +175,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [fixed, expense(1, "2026-11-05", 100)],
     });
     expect(report.totalCents).toBe(100);
@@ -151,6 +186,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [],
     });
     expect(report.totalCents).toBe(0);
@@ -164,6 +200,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [
         expense(1, "2026-11-01", 1000, 51),
         expense(1, "2026-11-02", 2500, 51),
@@ -212,12 +249,14 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: withSubcategories,
     });
     const b = buildMonthGeneralExpenses({
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: withoutSubcategories,
     });
     expect(a.totalCents).toBe(b.totalCents);
@@ -232,6 +271,7 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [expense(1, "2026-11-01", 900, 53)],
     });
     const accessories = report.general.categories.find((c) => c.name === "Acessórios")!;
@@ -248,11 +288,176 @@ describe("buildMonthGeneralExpenses (FR-21, RN-08)", () => {
       yearMonth: "2026-11",
       categories,
       subcategories,
+      supplierCategories,
       expenses: [expense(2, "2026-11-01", 100), expense(9, "2026-11-02", 200)],
     });
     expect(report.general.categories.find((c) => c.name === "Alimentação")!.subcategories).toEqual(
       [],
     );
     expect(report.suppliers.categories.every((c) => c.subcategories.length === 0)).toBe(true);
+  });
+});
+
+describe("buildMonthGeneralExpenses: supplier categories (FR-21, RN-18)", () => {
+  /** The fixture's categories with Kalunga (9) in Papelaria and Casa Forte (8) in Toners. */
+  function withSupplierCategories(map: Record<number, number | null>): ExpenseCategory[] {
+    return categories.map((category) =>
+      Object.hasOwn(map, category.id)
+        ? { ...category, supplierCategoryId: map[category.id] ?? null }
+        : category,
+    );
+  }
+
+  it('RN-18: Σ supplier categories + "Sem categoria" = Fornecedores subtotal', () => {
+    const report = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories: withSupplierCategories({ 9: 72, 8: 71 }),
+      subcategories,
+      supplierCategories,
+      expenses: [
+        expense(9, "2026-11-02", 30000),
+        expense(9, "2026-11-12", 1000),
+        expense(8, "2026-11-03", 12345),
+        expense(10, "2026-11-04", 800),
+        expense(1, "2026-11-05", 999),
+      ],
+    });
+    // Display order (Toners, Papelaria), the inactive one without suppliers left out, then
+    // "Sem categoria" (the inactive supplier with expenses this month has none).
+    expect(report.suppliers.supplierCategories).toEqual([
+      {
+        supplierCategoryId: 71,
+        name: "Toners",
+        active: true,
+        subtotalCents: 12345,
+        expenseCount: 1,
+        expenseCategoryIds: [8],
+      },
+      {
+        supplierCategoryId: 72,
+        name: "Papelaria",
+        active: true,
+        subtotalCents: 31000,
+        expenseCount: 2,
+        expenseCategoryIds: [9],
+      },
+      {
+        supplierCategoryId: null,
+        name: "Sem categoria",
+        active: true,
+        subtotalCents: 800,
+        expenseCount: 1,
+        expenseCategoryIds: [10],
+      },
+    ]);
+    const sum = report.suppliers.supplierCategories.reduce((t, c) => t + c.subtotalCents, 0);
+    expect(sum).toBe(report.suppliers.subtotalCents);
+    expect(report.suppliers.subtotalCents).toBe(44145);
+    // The Geral group has no supplier blocks (RN-18: only suppliers have one).
+    expect(report.general.categories.every((c) => c.supplierCategoryId === null)).toBe(true);
+  });
+
+  it("RN-18: every listed supplier is in exactly one block, in display order", () => {
+    const report = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories: withSupplierCategories({ 9: 71, 8: 71 }),
+      subcategories,
+      supplierCategories,
+      expenses: [],
+    });
+    const ids = report.suppliers.supplierCategories.flatMap((c) => c.expenseCategoryIds);
+    expect(ids).toEqual([8, 9]);
+    expect(report.suppliers.categories.map((c) => c.expenseCategoryId)).toEqual([8, 9]);
+    // An active supplier category without suppliers is shown at R$ 0,00, and so is "Sem
+    // categoria" when every supplier has one.
+    expect(
+      report.suppliers.supplierCategories.map((c) => [c.name, c.subtotalCents, c.expenseCount]),
+    ).toEqual([
+      ["Toners", 0, 0],
+      ["Papelaria", 0, 0],
+      ["Sem categoria", 0, 0],
+    ]);
+    expect(report.suppliers.categories.map((c) => c.supplierCategoryId)).toEqual([71, 71]);
+  });
+
+  it("RN-18: an inactive supplier category with a listed supplier is shown", () => {
+    const report = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories: withSupplierCategories({ 9: 73 }),
+      subcategories,
+      supplierCategories,
+      expenses: [expense(9, "2026-11-02", 500)],
+    });
+    expect(
+      report.suppliers.supplierCategories.map((c) => [c.name, c.active, c.subtotalCents]),
+    ).toEqual([
+      ["Toners", true, 0],
+      ["Papelaria", true, 0],
+      ["Antiga", false, 500],
+      ["Sem categoria", true, 0],
+    ]);
+  });
+
+  it("RN-18: no blocks when no supplier category is listed (the suppliers stay flat)", () => {
+    const report = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories,
+      subcategories,
+      supplierCategories: [{ id: 73, name: "Antiga", order: 3, active: false }],
+      expenses: [expense(9, "2026-11-02", 500)],
+    });
+    expect(report.suppliers.supplierCategories).toEqual([]);
+    expect(report.general.supplierCategories).toEqual([]);
+  });
+
+  it("RN-18: changing a supplier's category regroups it without changing any total", () => {
+    const expenses = [expense(9, "2026-11-02", 30000), expense(8, "2026-11-03", 12345)];
+    const before = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories: withSupplierCategories({ 9: 72, 8: 71 }),
+      subcategories,
+      supplierCategories,
+      expenses,
+    });
+    const after = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories: withSupplierCategories({ 9: 71, 8: 71 }),
+      subcategories,
+      supplierCategories,
+      expenses,
+    });
+    const toners = (report: typeof before) =>
+      report.suppliers.supplierCategories.find((c) => c.name === "Toners")!;
+    expect(toners(before).expenseCategoryIds).toEqual([8]);
+    expect(toners(after).expenseCategoryIds).toEqual([8, 9]);
+    expect(toners(after).subtotalCents).toBe(42345);
+    expect(after.suppliers.subtotalCents).toBe(before.suppliers.subtotalCents);
+    expect(after.totalCents).toBe(before.totalCents);
+    expect(after.suppliers.categories.map((c) => c.totalCents)).toEqual(
+      before.suppliers.categories.map((c) => c.totalCents),
+    );
+  });
+
+  it("FR-21: Σ subcategories = each category's total and Σ supplier categories = the subtotal", () => {
+    const report = buildMonthGeneralExpenses({
+      yearMonth: "2026-11",
+      categories: withSupplierCategories({ 9: 72 }),
+      subcategories,
+      supplierCategories,
+      expenses: [
+        expense(1, "2026-11-01", 1000, 51),
+        expense(1, "2026-11-02", 333),
+        expense(9, "2026-11-03", 4000),
+        expense(8, "2026-11-04", 250),
+      ],
+    });
+    for (const category of report.general.categories) {
+      if (category.subcategories.length === 0) continue;
+      const sum = category.subcategories.reduce((t, s) => t + s.totalCents, 0);
+      expect(sum).toBe(category.totalCents);
+    }
+    const sum = report.suppliers.supplierCategories.reduce((t, c) => t + c.subtotalCents, 0);
+    expect(sum).toBe(report.suppliers.subtotalCents);
+    expect(report.totalCents).toBe(5583);
   });
 });

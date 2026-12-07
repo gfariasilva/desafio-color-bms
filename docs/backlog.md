@@ -1898,7 +1898,7 @@ The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [in
 | [x] | [#29](#29--day-totals-per-payment-method-on-the-closing-screen) | Day totals per payment method on the closing screen | FR-37, FR-08; RN-05 | #9, #15 |
 | [x] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
 | [x] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
-| [ ] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
+| [x] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
 | [ ] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
 | [ ] | [#34](#34--release-070-and-the-upgrade-on-the-shop-pc) | Release 0.7.0 and the upgrade on the shop PC | spec §9.6 | #29–#33, #24 |
 
@@ -2385,6 +2385,32 @@ Mostra o total de cada categoria no mês (por data de pagamento), com os fornece
 - **Dado** um mês com despesas com e sem subcategoria e fornecedores com e sem categoria
   **Quando** o relatório é aberto
   **Então** a soma das subcategorias e de "Sem subcategoria" é igual ao total de cada categoria, e a soma das categorias de fornecedor e de "Sem categoria" é igual ao subtotal de Fornecedores de materiais.
+
+**Done notes (follow-ups)**
+
+- **Core:**
+  - `catalog/supplier-categories.ts` holds the schemas, `WITHOUT_SUPPLIER_CATEGORY_LABEL` ("Sem categoria", reserved as a name, like "Sem subcategoria") and `SUPPLIER_CATEGORY_TEXTS`.
+  - Supplier categories are the third `CategoryKind` (`supplier_category`, with `CATEGORY_TEXTS.supplier_category`). This answers the technical note: no 5th copy of the list logic; `categories.repository.ts` serves sale tabs, expense categories and supplier categories.
+  - `expenseCategorySchema` gains `supplierCategoryId` (nullable); the expense category PATCH accepts it (null clears it).
+  - `buildMonthGeneralExpenses()` takes `supplierCategories`. Each category gains `supplierCategoryId`. Each group gains `supplierCategories`: the blocks `{ supplierCategoryId, name, active, subtotalCents, expenseCount, expenseCategoryIds }`. The blocks are each active supplier category and each inactive one with a listed supplier, in display order, then "Sem categoria" (always present when blocks are shown). The list is `[]` when no supplier category is listed (the suppliers stay flat, as before #32), and always `[]` for Geral.
+- **Database (migrations 0019–0020):**
+  - 0019 adds `supplier_categories` and `expense_categories.supplier_category_id` with its index. No seed (Q-12).
+  - 0020 adds triggers as the last line of defence: a supplier category only on a `suppliers` row (insert and update).
+- **Server:**
+  - `/api/supplier-categories` goes through `registerOrderedListRoutes()`. A supplier category used by any expense category → 409 `category_in_use`.
+  - Expense category PATCH:
+    - a supplier category on a Geral category → 409;
+    - an unknown or inactive one → 400 (a supplier may keep its own deactivated one);
+    - moving to Geral clears it.
+  - Audit: entity `supplier_category`. The expense category snapshot gains `supplierCategory`, the **name** rather than the id the scope suggested (owner-approved, as `expenseSubcategory` in #31).
+- **Spreadsheet:** monthly "Despesas gerais": inside Fornecedores, each block is a bold row with its name (and "(inativa)") and its subtotal in column D (under "Subtotal"), then its suppliers with their totals in column B. Column B still holds only category totals.
+- **Web:**
+  - Cadastros › **Categorias de fornecedores** (`/cadastros/categorias-fornecedor`, hub card with `Boxes`) is a `CatalogListPage`.
+  - Categorias de despesa: the Fornecedores table has a **Categoria** column ("—" when none, "(inativa)"). The row's edit form gets a "Categoria de fornecedor" select ("Sem categoria", the active ones, plus its own inactive one), shown only while the form's group is Fornecedores.
+  - FR-21 shows each block row (name, entries, subtotal) with its suppliers indented below; the drill-down is unchanged.
+- **E2E:** `e2e/tests/supplier-categories.spec.ts`.
+- **Not done:** the "Nova categoria" form does not take a supplier category; set it from the row afterwards. The day report and the daily sheet are unchanged (they list categories, not suppliers grouped).
+- **For #34:** create the supplier categories with the owner and set each supplier's (Q-12); the monthly files of past months regroup only when they are rewritten.
 
 **Business rules** _(verbatim from spec §5)_
 

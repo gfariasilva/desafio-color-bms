@@ -42,6 +42,7 @@ O estorno entra no dia de **hoje**, com valor negativo. **Depois, volte a Data p
 2. Pagou com o **dinheiro da gaveta**? Deixe marcado **"Pago com dinheiro do caixa"** (só vale com Dinheiro).
 3. **Subcategoria** (opcional): aparece logo depois da Categoria quando ela tem subcategorias (ex.: **Limpeza** em "Despesas gerais (loja)"). Se não quiser detalhar, deixe "Sem subcategoria". O total da categoria não muda; o relatório do mês mostra quanto foi para cada subcategoria.
 4. Para criar, renomear ou desativar subcategorias: **Cadastros › Categorias de despesa**, botão **Subcategorias** na linha da categoria (só no grupo Geral).
+5. **Categorias de fornecedores** (ex.: Toners, Papelaria): crie em **Cadastros › Categorias de fornecedores**. Para escolher a de cada fornecedor: **Cadastros › Categorias de despesa**, lápis na linha do fornecedor, campo **Categoria de fornecedor**, **Enter**. O relatório do mês e a planilha mensal agrupam os fornecedores por essa categoria (e "Sem categoria"); trocar a categoria reagrupa também os meses anteriores, sem mudar nenhum total.
 
 ## Sangria (Alt+3, mais abaixo)
 

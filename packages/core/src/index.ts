@@ -7,6 +7,7 @@ export * from "./api/health";
 export * from "./audit/audit";
 export * from "./catalog/categories";
 export * from "./catalog/expense-subcategories";
+export * from "./catalog/supplier-categories";
 export * from "./payments/rate";
 export * from "./payments/payment-methods";
 export * from "./payments/card-fees";

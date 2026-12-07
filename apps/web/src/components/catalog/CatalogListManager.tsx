@@ -21,6 +21,7 @@ import {
   MACHINE_USAGES,
   moveCategory,
   PAYMENT_LIST_TEXTS,
+  WITHOUT_SUPPLIER_CATEGORY_LABEL,
   type CategoryKind,
   type ExpenseCategoryGroup,
   type MachineUsage,
@@ -44,7 +45,10 @@ import { api, ApiError, QUERY_KEYS } from "@/lib/api";
 import { categoryColor } from "@/lib/category-colors";
 import { cn } from "@/lib/utils";
 
-/** The master-data lists with a page of their own: FR-14 categories and FR-15 payment lists. */
+/**
+ * The master-data lists with a page of their own: FR-14 categories (FR-39 supplier categories
+ * included) and FR-15 payment lists.
+ */
 export type CatalogListKind = CategoryKind | PaymentListKind;
 
 /** Every list this component manages: the pages' lists plus FR-38 subcategories (nested). */
@@ -62,8 +66,9 @@ export type CatalogListManagerProps =
   | { kind: "expense_subcategory"; parent: ParentCategory };
 
 /**
- * One item of any list. Only expense categories have a group; only payment methods have
- * machine usage and installments; only subcategories have their category.
+ * One item of any list. Only expense categories have a group and a supplier category (FR-39);
+ * only payment methods have machine usage and installments; only subcategories have their
+ * category.
  */
 interface Category {
   id: number;
@@ -71,6 +76,7 @@ interface Category {
   order: number;
   active: boolean;
   group?: ExpenseCategoryGroup;
+  supplierCategoryId?: number | null;
   expenseCategoryId?: number;
   machineUsage?: MachineUsage;
   allowsInstallments?: boolean;
@@ -80,6 +86,8 @@ interface CategoryChanges {
   name?: string;
   active?: boolean;
   group?: ExpenseCategoryGroup;
+  /** FR-39: a supplier's category; null clears it. */
+  supplierCategoryId?: number | null;
   machineUsage?: MachineUsage;
   allowsInstallments?: boolean;
 }
@@ -117,6 +125,8 @@ function createItem(kind: ManagedListKind, input: CreateInput): Promise<unknown>
       });
     case "card_machine":
       return api.cardMachines.create({ name });
+    case "supplier_category":
+      return api.supplierCategories.create({ name });
     case "expense_subcategory":
       return api.expenseSubcategories.create({
         expenseCategoryId: input.expenseCategoryId as number,
@@ -132,7 +142,12 @@ function updateItem(kind: ManagedListKind, id: number, changes: CategoryChanges)
     case "sale":
       return api.saleCategories.update(id, { name, active });
     case "expense":
-      return api.expenseCategories.update(id, { name, active, group: changes.group });
+      return api.expenseCategories.update(id, {
+        name,
+        active,
+        group: changes.group,
+        supplierCategoryId: changes.supplierCategoryId,
+      });
     case "payment_method":
       return api.paymentMethods.update(id, {
         name,
@@ -142,6 +157,8 @@ function updateItem(kind: ManagedListKind, id: number, changes: CategoryChanges)
       });
     case "card_machine":
       return api.cardMachines.update(id, { name, active });
+    case "supplier_category":
+      return api.supplierCategories.update(id, { name, active });
     case "expense_subcategory":
       return api.expenseSubcategories.update(id, { name, active });
   }
@@ -150,6 +167,7 @@ function updateItem(kind: ManagedListKind, id: number, changes: CategoryChanges)
 const CLIENTS: Record<ManagedListKind, CategoryClient> = {
   sale: api.saleCategories,
   expense: api.expenseCategories,
+  supplier_category: api.supplierCategories,
   payment_method: api.paymentMethods,
   card_machine: api.cardMachines,
   expense_subcategory: api.expenseSubcategories,
@@ -190,6 +208,13 @@ const TEXTS: Record<
     empty: "Nenhuma forma de pagamento cadastrada. Crie a primeira acima.",
     footer:
       "Formas inativas não aparecem no lançamento de vendas, mas continuam nos relatórios. Só é possível excluir uma forma que nunca foi usada (sem taxas nem vendas).",
+  },
+  supplier_category: {
+    newLabel: "Nova categoria de fornecedor",
+    noun: "categoria de fornecedor",
+    empty: "Nenhuma categoria de fornecedor cadastrada. Crie a primeira acima.",
+    footer:
+      "Categorias inativas não são mais oferecidas aos fornecedores, mas continuam nos relatórios. Só é possível excluir uma categoria que nenhum fornecedor usa.",
   },
   expense_subcategory: {
     newLabel: "Nova subcategoria",
@@ -240,6 +265,9 @@ interface ListError {
  * FR-38: each Geral expense category has a "Subcategorias" button that opens, inside its row,
  * this same manager for its subcategories (`kind="expense_subcategory"` with `parent`). Their
  * order is one sequence across all categories, so a move only swaps inside the category.
+ *
+ * FR-39: the Fornecedores de materiais table has a "Categoria" column (the supplier category),
+ * chosen in the row's edit form among the active supplier categories (RN-18).
  */
 export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
   const client = CLIENTS[kind];
@@ -276,6 +304,17 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
     }
     return counts;
   }, [subcategories.data]);
+  // FR-39: on the expense categories page, the supplier categories (the suppliers' Categoria
+  // column and the edit form's choices). Same query key as the supplier categories page.
+  const supplierCategories = useQuery({
+    queryKey: QUERY_KEYS.supplier_category,
+    queryFn: api.supplierCategories.list,
+    enabled: kind === "expense",
+  });
+  const supplierCategoryById = useMemo(
+    () => new Map((supplierCategories.data ?? []).map((item) => [item.id, item])),
+    [supplierCategories.data],
+  );
   const [openSubcategories, setOpenSubcategories] = useState<ReadonlySet<number>>(new Set());
   function toggleSubcategories(id: number) {
     setOpenSubcategories((current) => {
@@ -296,6 +335,7 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
     id: number;
     name: string;
     group?: ExpenseCategoryGroup;
+    supplierCategoryId?: number | null;
     machineUsage?: MachineUsage;
     allowsInstallments?: boolean;
   } | null>(null);
@@ -393,6 +433,15 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
     const changes: CategoryChanges = {};
     if (parsed.name !== category.name) changes.name = parsed.name;
     if (editing.group && editing.group !== category.group) changes.group = editing.group;
+    // FR-39 / RN-18: only suppliers have one; moving to Geral clears it on the server.
+    const supplierCategoryId = editing.supplierCategoryId ?? null;
+    if (
+      kind === "expense" &&
+      editing.group === "suppliers" &&
+      supplierCategoryId !== (category.supplierCategoryId ?? null)
+    ) {
+      changes.supplierCategoryId = supplierCategoryId;
+    }
     if (editing.machineUsage && editing.machineUsage !== category.machineUsage) {
       changes.machineUsage = editing.machineUsage;
     }
@@ -458,8 +507,18 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
     return { first, last };
   }, [list]);
 
+  /** FR-39: a supplier's Categoria cell: its name, "(inativa)" when deactivated, or "—". */
+  function supplierCategoryLabel(id: number | null | undefined): string {
+    if (id === null || id === undefined) return "—";
+    const found = supplierCategoryById.get(id);
+    if (!found) return "";
+    return found.active ? found.name : `${found.name} (inativa)`;
+  }
+
   function renderRow(category: Category) {
     const isEditing = editing?.id === category.id;
+    // FR-39: the Fornecedores de materiais table has the Categoria column.
+    const showsSupplierCategory = kind === "expense" && category.group === "suppliers";
     const canMoveUp = groupEnds.first.get(category.group ?? "") !== category.id;
     const canMoveDown = groupEnds.last.get(category.group ?? "") !== category.id;
     // FR-38 / RN-17: only Geral expense categories have subcategories.
@@ -498,6 +557,31 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
                         {EXPENSE_CATEGORY_GROUP_LABELS[group]}
                       </option>
                     ))}
+                  </NativeSelect>
+                )}
+                {kind === "expense" && editing.group === "suppliers" && (
+                  <NativeSelect
+                    aria-label={`Categoria de fornecedor de ${category.name}`}
+                    className="h-8 w-48"
+                    value={editing.supplierCategoryId ?? ""}
+                    onChange={(event) =>
+                      setEditing({
+                        ...editing,
+                        supplierCategoryId:
+                          event.target.value === "" ? null : Number(event.target.value),
+                      })
+                    }
+                    onKeyDown={cancelOnEscape}
+                  >
+                    <option value="">{WITHOUT_SUPPLIER_CATEGORY_LABEL}</option>
+                    {/* RN-18: the active ones, plus the supplier's own one if it was deactivated. */}
+                    {(supplierCategories.data ?? [])
+                      .filter((item) => item.active || item.id === category.supplierCategoryId)
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.active ? item.name : `${item.name} (inativa)`}
+                        </option>
+                      ))}
                   </NativeSelect>
                 )}
                 {isPaymentMethod && (
@@ -560,6 +644,11 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
               </span>
             )}
           </TableCell>
+          {showsSupplierCategory && (
+            <TableCell className="w-48">
+              {supplierCategoryLabel(category.supplierCategoryId)}
+            </TableCell>
+          )}
           {isPaymentMethod && (
             <>
               <TableCell className="w-32">
@@ -602,6 +691,7 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
                     id: category.id,
                     name: category.name,
                     group: category.group,
+                    supplierCategoryId: category.supplierCategoryId ?? null,
                     machineUsage: category.machineUsage,
                     allowsInstallments: category.allowsInstallments,
                   });
@@ -664,7 +754,10 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
     );
   }
 
-  function renderTable(rows: Category[]) {
+  /** One table; `group` is set on the expense categories page (one table per group). */
+  function renderTable(rows: Category[], group?: ExpenseCategoryGroup) {
+    const showsSupplierCategory = kind === "expense" && group === "suppliers";
+    const columns = 3 + (isPaymentMethod ? 2 : 0) + (showsSupplierCategory ? 1 : 0);
     return (
       <Card>
         <CardContent className="p-0">
@@ -672,6 +765,7 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
             <TableHeader>
               <TableRow>
                 <TableHead>Nome</TableHead>
+                {showsSupplierCategory && <TableHead>Categoria</TableHead>}
                 {isPaymentMethod && (
                   <>
                     <TableHead>Maquininha</TableHead>
@@ -685,7 +779,7 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
             <TableBody>
               {rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={isPaymentMethod ? 5 : 3} className="text-muted-foreground">
+                  <TableCell colSpan={columns} className="text-muted-foreground">
                     {texts.empty}
                   </TableCell>
                 </TableRow>
@@ -808,7 +902,10 @@ export function CatalogListManager({ kind, parent }: CatalogListManagerProps) {
             {EXPENSE_CATEGORY_GROUPS.map((group) => (
               <section key={group} className="grid gap-2">
                 <h2 className="text-base font-semibold">{EXPENSE_CATEGORY_GROUP_LABELS[group]}</h2>
-                {renderTable(list.filter((category) => category.group === group))}
+                {renderTable(
+                  list.filter((category) => category.group === group),
+                  group,
+                )}
               </section>
             ))}
           </div>

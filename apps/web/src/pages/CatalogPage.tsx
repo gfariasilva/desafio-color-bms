@@ -1,4 +1,4 @@
-import { CreditCard, Percent, Tags, Wallet, WalletCards } from "lucide-react";
+import { Boxes, CreditCard, Percent, Tags, Wallet, WalletCards } from "lucide-react";
 import { HubLinkCard } from "@/components/layout/HubCards";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { NAV_ITEMS } from "@/config/navigation";
@@ -17,6 +17,13 @@ const SECTIONS = [
     label: "Categorias de despesa",
     description: "Categorias das saídas diárias, incluindo os fornecedores de materiais.",
     icon: Wallet,
+  },
+  {
+    to: "/cadastros/categorias-fornecedor",
+    label: "Categorias de fornecedores",
+    description:
+      "O que cada fornecedor vende (Toners, Papelaria…), para agrupá-los nos relatórios.",
+    icon: Boxes,
   },
   {
     to: "/cadastros/formas-pagamento",
@@ -39,7 +46,7 @@ const SECTIONS = [
   },
 ];
 
-/** Cadastros: entry point to the master-data lists (FR-14, FR-15). */
+/** Cadastros: entry point to the master-data lists (FR-14, FR-15, FR-39). */
 export function CatalogPage() {
   return (
     <>
