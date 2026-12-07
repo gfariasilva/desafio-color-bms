@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   formatCents,
   formatInvestmentRate,
@@ -13,8 +13,11 @@ import { CashLine } from "./CashLine";
 
 interface InvestmentReserveCardProps {
   reserve: DayInvestmentReserveResponse;
-  /** FR-36: saves the day's rate (null: back to the default); rejects with a pt-BR Error. */
-  onSave: (ratePpm: number | null) => Promise<unknown>;
+  /**
+   * FR-36: saves the day's rate (null: back to the default) and resolves with the server's
+   * answer, which the page also puts into `reserve`; rejects with a pt-BR Error.
+   */
+  onSave: (ratePpm: number | null) => Promise<DayInvestmentReserveResponse>;
   /** FR-36: tells the closing form about a save in flight or a typed rate not saved yet. */
   onDraftChange?: (draft: { saving: boolean; unsaved: boolean }) => void;
 }
@@ -40,6 +43,21 @@ export function InvestmentReserveCard({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // The saved answer not yet in `reserve`: the page's cache update reaches the props a moment
+  // after the request ends, and until then the closing would still see the old rate.
+  const awaited = useRef<DayInvestmentReserveResponse | null>(null);
+  // The latest props, read after the request (the closure's `reserve` may be older).
+  const latest = useRef(reserve);
+  latest.current = reserve;
+  const shows = (target: DayInvestmentReserveResponse) =>
+    latest.current.ratePpm === target.ratePpm && latest.current.ownRatePpm === target.ownRatePpm;
+  useEffect(() => {
+    const answer = awaited.current;
+    if (answer && answer.ratePpm === reserve.ratePpm && answer.ownRatePpm === reserve.ownRatePpm) {
+      awaited.current = null;
+      setPending(false);
+    }
+  }, [reserve.ratePpm, reserve.ownRatePpm]);
 
   // A saved rate, a new default or another day: show the rate in effect.
   useEffect(() => {
@@ -58,11 +76,13 @@ export function InvestmentReserveCard({
     setError(null);
     setSaved(null);
     try {
-      await onSave(ratePpm);
+      const answer = await onSave(ratePpm);
       setSaved(ratePpm === null ? "Taxa padrão em uso neste dia." : "Taxa do dia salva.");
+      // Still "saving" for the closing until `reserve` shows the answer (see `awaited`).
+      if (shows(answer)) setPending(false);
+      else awaited.current = answer;
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Erro inesperado. Tente de novo.");
-    } finally {
       setPending(false);
     }
   }
