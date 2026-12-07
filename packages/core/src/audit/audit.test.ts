@@ -4,6 +4,7 @@ import {
   AUDIT_ACTIONS,
   AUDIT_ENTITIES,
   AUDIT_ENTITY_LABELS,
+  AUDIT_FIELD_LABELS,
   auditFiltersSchema,
   auditQuerySchema,
   describeAuditChanges,
@@ -21,6 +22,7 @@ describe("audit vocabulary (FR-18)", () => {
         "month",
         "sale_category",
         "expense_category",
+        "expense_subcategory",
         "payment_method",
         "card_machine",
         "card_fee",
@@ -97,6 +99,11 @@ describe("describeAuditChanges (FR-18: before and after values)", () => {
     expect(describeAuditChanges({}, { constructor: "x" })).toEqual([
       { field: "constructor", label: "constructor", before: null, after: "x" },
     ]);
+  });
+
+  it("FR-38: labels expense subcategories and an expense's subcategory in pt-BR", () => {
+    expect(AUDIT_ENTITY_LABELS.expense_subcategory).toBe("Subcategoria de despesa");
+    expect(AUDIT_FIELD_LABELS.expenseSubcategory).toBe("Subcategoria");
   });
 
   it("FR-14: shows an expense category's group in pt-BR", () => {

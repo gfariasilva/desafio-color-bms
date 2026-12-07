@@ -15,6 +15,7 @@ import {
 import type { AppDatabase } from "../../db/client";
 import { expenses, sales } from "../../db/schema";
 import { listCategories } from "../categories/categories.repository";
+import { listExpenseSubcategories } from "../expense-subcategories/expense-subcategories.repository";
 import { listGeneralExpensesOfMonth } from "../expenses/expenses.repository";
 import { selectFixedExpenses } from "../fixed-expenses/fixed-expenses.repository";
 import { listPaymentItems } from "../payments/payment-lists.repository";
@@ -72,6 +73,7 @@ export function getMonthGeneralExpenses(
   return buildMonthGeneralExpenses({
     yearMonth,
     categories: listCategories(db, "expense"),
+    subcategories: listExpenseSubcategories(db),
     expenses: listGeneralExpensesOfMonth(db, yearMonth),
   });
 }

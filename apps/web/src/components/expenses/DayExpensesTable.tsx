@@ -29,7 +29,8 @@ interface DayExpensesTableProps {
 }
 
 /**
- * FR-06: the day's general expenses ("saídas do dia"), in the order they were registered,
+ * FR-06: the day's general expenses ("saídas do dia", with their subcategory, RN-17), in the
+ * order they were registered,
  * with the day total and the part paid in cash from the till (RN-07, the closing uses it).
  */
 export function DayExpensesTable({
@@ -46,6 +47,7 @@ export function DayExpensesTable({
           <TableRow>
             <TableHead className="w-16">Hora</TableHead>
             <TableHead>Categoria</TableHead>
+            <TableHead>Subcategoria</TableHead>
             <TableHead>Descrição</TableHead>
             <TableHead>Meio</TableHead>
             <TableHead>Do caixa</TableHead>
@@ -71,6 +73,7 @@ export function DayExpensesTable({
                   {expense.expenseCategoryName}
                 </span>
               </TableCell>
+              <TableCell>{expense.expenseSubcategoryName ?? ""}</TableCell>
               <TableCell>{expense.description ?? ""}</TableCell>
               <TableCell>{EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans]}</TableCell>
               <TableCell>{expense.paidFromTill ? "Sim" : "Não"}</TableCell>
@@ -107,7 +110,7 @@ export function DayExpensesTable({
         </TableBody>
         <tfoot className="border-t bg-muted/30">
           <TableRow>
-            <TableCell colSpan={5} className="text-muted-foreground">
+            <TableCell colSpan={6} className="text-muted-foreground">
               Pago do caixa (dinheiro)
             </TableCell>
             <TableCell className="whitespace-nowrap text-right">
@@ -116,7 +119,7 @@ export function DayExpensesTable({
             <TableCell />
           </TableRow>
           <TableRow className="font-medium">
-            <TableCell colSpan={5}>Total do dia</TableCell>
+            <TableCell colSpan={6}>Total do dia</TableCell>
             <TableCell className="whitespace-nowrap text-right">
               {formatCents(day.totalCents)}
             </TableCell>

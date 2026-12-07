@@ -3,6 +3,7 @@ import {
   cashPaidFromTillCents,
   DAY_CLOSED_CODE,
   EXPENSE_PAYMENT_MEANS_LABELS,
+  EXPENSE_SUBCATEGORY_TEXTS,
   EXPENSE_TEXTS,
   expenseChangeLockError,
   expenseDateError,
@@ -22,7 +23,7 @@ import {
   type YearMonth,
 } from "@color-bms/core";
 import type { AppDatabase, AppTransaction } from "../../db/client";
-import { expenseCategories, expenses } from "../../db/schema";
+import { expenseCategories, expenses, expenseSubcategories } from "../../db/schema";
 import { BusinessError } from "../../http/route-helpers";
 import { recordAudit } from "../audit/audit.repository";
 import { periodStatus } from "../periods/period-status";
@@ -35,7 +36,10 @@ import { periodStatus } from "../periods/period-status";
 
 type Tx = AppTransaction;
 
-/** General expenses with the name and order of their category, filtered by `where`. */
+/**
+ * General expenses with the name and order of their category and the name of their
+ * subcategory (RN-17, optional), filtered by `where`.
+ */
 function selectExpenses(db: AppDatabase | Tx, where: SQL | undefined): Expense[] {
   const rows = db
     .select({
@@ -47,6 +51,8 @@ function selectExpenses(db: AppDatabase | Tx, where: SQL | undefined): Expense[]
       expenseCategoryId: expenses.expenseCategoryId,
       expenseCategoryName: expenseCategories.name,
       expenseCategoryOrder: expenseCategories.sortOrder,
+      expenseSubcategoryId: expenses.expenseSubcategoryId,
+      expenseSubcategoryName: expenseSubcategories.name,
       description: expenses.description,
       amountCents: expenses.amountCents,
       paymentMeans: expenses.paymentMeans,
@@ -54,6 +60,7 @@ function selectExpenses(db: AppDatabase | Tx, where: SQL | undefined): Expense[]
     })
     .from(expenses)
     .innerJoin(expenseCategories, eq(expenseCategories.id, expenses.expenseCategoryId))
+    .leftJoin(expenseSubcategories, eq(expenseSubcategories.id, expenses.expenseSubcategoryId))
     .where(and(eq(expenses.type, "general"), where))
     .orderBy(asc(expenses.createdAt), asc(expenses.id))
     .all();
@@ -103,6 +110,7 @@ function auditSnapshot(expense: Expense): AuditValues {
   return {
     paymentDate: expense.paymentDate,
     expenseCategory: expense.expenseCategoryName,
+    expenseSubcategory: expense.expenseSubcategoryName,
     description: expense.description,
     amountCents: expense.amountCents,
     paymentMeans: EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans],
@@ -114,6 +122,7 @@ function auditSnapshot(expense: Expense): AuditValues {
 interface ExpenseFields {
   paymentDate: CivilDate;
   expenseCategoryId: number;
+  expenseSubcategoryId: number | null;
   description: string | null;
   amountCents: number;
   paymentMeans: ExpensePaymentMeans;
@@ -122,14 +131,19 @@ interface ExpenseFields {
 
 /**
  * The FR-06 checks shared by creating and editing, in order: an active category (an edit may
- * keep its category even if deactivated since), "pago do caixa" only with Dinheiro, no future
- * date (RN-15), an open day and month (RN-14). Returns the columns to write.
+ * keep its category even if deactivated since), an active subcategory of that category
+ * (RN-17; an edit may keep its own), "pago do caixa" only with Dinheiro, no future date
+ * (RN-15), an open day and month (RN-14). Returns the columns to write.
  */
 function checkExpense(
   tx: Tx,
   fields: ExpenseFields,
   now: Date,
-  options: { currentCategoryId?: number; lockMessage: typeof expenseLockError },
+  options: {
+    currentCategoryId?: number;
+    currentSubcategoryId?: number | null;
+    lockMessage: typeof expenseLockError;
+  },
 ) {
   const category = tx
     .select()
@@ -138,6 +152,19 @@ function checkExpense(
     .get();
   if (!category || !(category.active || category.id === options.currentCategoryId)) {
     throw new BusinessError(400, EXPENSE_TEXTS.inactiveCategory);
+  }
+
+  if (fields.expenseSubcategoryId !== null) {
+    const subcategory = tx
+      .select()
+      .from(expenseSubcategories)
+      .where(eq(expenseSubcategories.id, fields.expenseSubcategoryId))
+      .get();
+    const usable =
+      subcategory &&
+      subcategory.expenseCategoryId === category.id &&
+      (subcategory.active || subcategory.id === options.currentSubcategoryId);
+    if (!usable) throw new BusinessError(400, EXPENSE_SUBCATEGORY_TEXTS.notOfCategory);
   }
 
   const till = resolvePaidFromTill(fields.paymentMeans, fields.paidFromTill);
@@ -152,6 +179,7 @@ function checkExpense(
   return {
     paymentDate: fields.paymentDate,
     expenseCategoryId: fields.expenseCategoryId,
+    expenseSubcategoryId: fields.expenseSubcategoryId,
     description: fields.description,
     amountCents: fields.amountCents,
     paymentMeans: fields.paymentMeans,
@@ -171,6 +199,7 @@ export function createExpense(
       {
         paymentDate: input.paymentDate,
         expenseCategoryId: input.expenseCategoryId,
+        expenseSubcategoryId: input.expenseSubcategoryId ?? null,
         description: input.description ?? null,
         amountCents: input.amountCents,
         paymentMeans: input.paymentMeans,
@@ -212,8 +241,9 @@ function changeableExpense(tx: Tx, id: number): Expense {
 /**
  * FR-06 (as FR-03): edits a general expense on an open day. The changes are merged into the
  * saved expense, which is then checked like a new one. A new means drops "pago do caixa" so
- * it gets its default again (yes for Dinheiro, no for the others). The audit row holds the
- * values before and after; an edit that changes nothing writes none.
+ * it gets its default again (yes for Dinheiro, no for the others). A new category drops the
+ * subcategory unless one is sent (FR-06: it is always of the expense's category, RN-17). The
+ * audit row holds the values before and after; an edit that changes nothing writes none.
  */
 export function updateExpense(
   db: AppDatabase,
@@ -225,18 +255,27 @@ export function updateExpense(
     const before = changeableExpense(tx, id);
     const paymentMeans = input.paymentMeans ?? before.paymentMeans;
     const keptPaidFromTill = paymentMeans === before.paymentMeans ? before.paidFromTill : undefined;
+    const expenseCategoryId = input.expenseCategoryId ?? before.expenseCategoryId;
+    const keptSubcategoryId =
+      expenseCategoryId === before.expenseCategoryId ? before.expenseSubcategoryId : null;
     const checked = checkExpense(
       tx,
       {
         paymentDate: input.paymentDate ?? before.paymentDate,
-        expenseCategoryId: input.expenseCategoryId ?? before.expenseCategoryId,
+        expenseCategoryId,
+        expenseSubcategoryId:
+          input.expenseSubcategoryId === undefined ? keptSubcategoryId : input.expenseSubcategoryId,
         description: input.description === undefined ? before.description : input.description,
         amountCents: input.amountCents ?? before.amountCents,
         paymentMeans,
         paidFromTill: input.paidFromTill ?? keptPaidFromTill,
       },
       now,
-      { currentCategoryId: before.expenseCategoryId, lockMessage: expenseChangeLockError },
+      {
+        currentCategoryId: before.expenseCategoryId,
+        currentSubcategoryId: before.expenseSubcategoryId,
+        lockMessage: expenseChangeLockError,
+      },
     );
     tx.update(expenses).set(checked).where(eq(expenses.id, id)).run();
     const after = findExpense(tx, id)!;

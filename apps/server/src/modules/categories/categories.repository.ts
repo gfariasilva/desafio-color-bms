@@ -5,6 +5,7 @@ import {
   CATEGORY_ORDER_STALE_MESSAGE,
   CATEGORY_TEXTS,
   categoryNameKey,
+  EXPENSE_SUBCATEGORY_TEXTS,
   type AuditValues,
   type CategoryKind,
   type ExpenseCategory,
@@ -15,6 +16,7 @@ import type { AppDatabase, AppTransaction } from "../../db/client";
 import { BusinessError } from "../../http/route-helpers";
 import { expenseCategories, expenses, saleCategories, sales } from "../../db/schema";
 import { recordAudit } from "../audit/audit.repository";
+import { categoryHasSubcategories } from "../expense-subcategories/expense-subcategories.repository";
 
 /**
  * FR-14: sale tabs and general-expense categories. Both tables have the same columns,
@@ -225,6 +227,11 @@ export function updateCategory<K extends CategoryKind>(
       after.active = changes.active;
     }
     if (kind === "expense" && changes.group !== undefined && changes.group !== current.group) {
+      // FR-38 / RN-17: only Geral categories have subcategories, so one with any (active or
+      // not) stays in Geral.
+      if (changes.group === "suppliers" && categoryHasSubcategories(tx, id)) {
+        throw new CategoryError(409, EXPENSE_SUBCATEGORY_TEXTS.categoryHasSubcategories);
+      }
       set.group = changes.group;
       before.group = current.group;
       after.group = changes.group;

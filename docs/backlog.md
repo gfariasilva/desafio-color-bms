@@ -1897,7 +1897,7 @@ The owner's change request [CR-001](changes/CR-001/00-analise.md) (analysis, [in
 |---|---|---|---|---|
 | [x] | [#29](#29--day-totals-per-payment-method-on-the-closing-screen) | Day totals per payment method on the closing screen | FR-37, FR-08; RN-05 | #9, #15 |
 | [x] | [#30](#30--opening-cash-saved-during-the-day-vendas-and-fechamento) | Opening cash saved during the day (Vendas and Fechamento) | FR-35, FR-08; RN-07, RN-14, RN-15 | #29, #10 |
-| [ ] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
+| [x] | [#31](#31--expense-subcategories) | Expense subcategories | FR-38, FR-06, FR-14, FR-19, FR-21; RN-17, RN-08, RN-12 | #7, #16, #21, #28 |
 | [ ] | [#32](#32--supplier-categories) | Supplier categories | FR-39, FR-14, FR-21; RN-18, RN-12 | #31 |
 | [ ] | [#33](#33--investment-reserve) | Investment reserve | FR-36, FR-08, FR-19, FR-20, FR-23, FR-24, FR-26, FR-33; RN-16, RN-10, RN-14 | #30, #17, #18, #20, #28 |
 | [ ] | [#34](#34--release-070-and-the-upgrade-on-the-shop-pc) | Release 0.7.0 and the upgrade on the shop PC | spec §9.6 | #29–#33, #24 |
@@ -2250,6 +2250,32 @@ Mostra o total de cada categoria no mês (por data de pagamento), com os fornece
 - **Dado** um mês com despesas com e sem subcategoria e fornecedores com e sem categoria
   **Quando** o relatório é aberto
   **Então** a soma das subcategorias e de "Sem subcategoria" é igual ao total de cada categoria, e a soma das categorias de fornecedor e de "Sem categoria" é igual ao subtotal de Fornecedores de materiais.
+
+**Done notes (follow-ups)**
+
+- **Core:**
+  - `catalog/expense-subcategories.ts` holds the schemas, `findSubcategoryWithSameName()` (unique inside the category), `EXPENSE_SUBCATEGORY_TEXTS`, `WITHOUT_SUBCATEGORY_LABEL` and `INITIAL_EXPENSE_SUBCATEGORIES`. The PATCH schema is `.strict()`, so a body with `expenseCategoryId` is refused ("Uma subcategoria não muda de categoria.").
+  - `expenseSchema` gains `expenseSubcategoryId` and `expenseSubcategoryName` (nullable). The expense input gains an optional, nullable `expenseSubcategoryId`.
+  - `buildMonthGeneralExpenses()` takes `subcategories`. Each category gains `subcategories`: the active subcategories and the inactive ones with expenses in the month, in display order, then "Sem subcategoria", which is always present when the list is shown. Categories with nothing to show get `[]`, which is always the case for Fornecedores.
+- **Database (migrations 0016–0018):**
+  - 0016 adds the table, `expenses.expense_subcategory_id` and its index.
+  - 0017 adds triggers as the last line of defence: an expense's subcategory must be of its category (insert and update), and a subcategory's `expense_category_id` never changes.
+  - 0018 seeds "Limpeza", found by `name_key` and the Geral group.
+- **Server:**
+  - Module `expense-subcategories` exposes `/api/expense-subcategories` through `registerOrderedListRoutes()`. The order is one global 1..n sequence, as with the expense categories across groups.
+  - Moving a category with any subcategory (active or not) to Fornecedores → 409.
+  - Expenses: a subcategory that is not an active subcategory of the expense's category → 400. An edit may keep its own deactivated subcategory. A category change without `expenseSubcategoryId` clears it.
+  - Audit: the expense snapshot gains `expenseSubcategory` (the **name**, like `expenseCategory`, instead of the id the scope suggested; owner-approved). The subcategory snapshot is `{ expenseCategory, name, order, active }`.
+- **Spreadsheets:**
+  - Daily "Saídas" gains Subcategoria as column B; the sangria rows shift by one column.
+  - Monthly "Despesas gerais": the totals table header is Categoria | Total | Subcategoria | Subtotal, and the subcategory subtotals sit in columns C–D. Column B keeps only category totals, so a manual sum does not count anything twice. "Lançamentos" gains the Subcategoria column.
+- **Web:**
+  - Despesas: the "Subcategoria" select is rendered only when the chosen category has active subcategories, so Tab skips it otherwise (NFR-05). Changing the category clears it.
+  - The Subcategoria column was added to the Despesas day list, the day report and the FR-21 drill-down. FR-21 shows the subcategory rows indented under their category.
+  - Cadastros › Categorias de despesa: Geral rows get a "Subcategorias" button (`ListTree`, `aria-expanded`) and a muted "· n subcategorias". The button opens a nested `CatalogListManager kind="expense_subcategory"`, which keeps the same keyboard flow and the same delete → Desativar offer.
+- **E2E:** `e2e/tests/expense-subcategories.spec.ts`.
+- **For #32:** the Fornecedores block of FR-21 and of the monthly sheet is still flat. Supplier categories go there, reusing the same "lines under a category" pattern.
+- **For #34:** the monthly files of past months gain the new columns only when they are rewritten (the #33/#34 requeue).
 
 **Business rules** _(verbatim from spec §5)_
 

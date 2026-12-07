@@ -32,13 +32,18 @@ import {
   auditListResponseSchema,
   expenseCategoryListResponseSchema,
   expenseCategorySchema,
+  expenseSubcategoryListResponseSchema,
+  expenseSubcategorySchema,
   saleCategoryListResponseSchema,
   saleCategorySchema,
   type CreateExpenseCategoryInput,
+  type CreateExpenseSubcategoryInput,
+  type ExpenseSubcategory,
   type CreateSaleCategoryInput,
   type ExpenseCategory,
   type SaleCategory,
   type UpdateExpenseCategoryInput,
+  type UpdateExpenseSubcategoryInput,
   type UpdateSaleCategoryInput,
   healthResponseSchema,
   backupStatusResponseSchema,
@@ -197,6 +202,8 @@ function toQueryString(params: Record<string, string | number | undefined>): str
 export const QUERY_KEYS = {
   sale: ["categories", "sale"],
   expense: ["categories", "expense"],
+  /** FR-38: under "categories", so any category change refreshes them too. */
+  expense_subcategory: ["categories", "expenseSubcategory"],
   payment_method: ["paymentMethods"],
   card_machine: ["cardMachines"],
   card_fees: ["cardFees"],
@@ -484,6 +491,27 @@ export const api = {
       ).then((r) => r.categories),
     remove: (id: number): Promise<void> =>
       requestJson("DELETE", `/api/expense-categories/${id}`, undefined),
+  },
+
+  /** FR-38: expense subcategories (of Geral categories), in display order. */
+  expenseSubcategories: {
+    list: (): Promise<ExpenseSubcategory[]> =>
+      getJson("/api/expense-subcategories", expenseSubcategoryListResponseSchema).then(
+        (r) => r.subcategories,
+      ),
+    create: (input: CreateExpenseSubcategoryInput): Promise<ExpenseSubcategory> =>
+      requestJson("POST", "/api/expense-subcategories", input, expenseSubcategorySchema),
+    update: (id: number, changes: UpdateExpenseSubcategoryInput): Promise<ExpenseSubcategory> =>
+      requestJson("PATCH", `/api/expense-subcategories/${id}`, changes, expenseSubcategorySchema),
+    reorder: (ids: number[]): Promise<ExpenseSubcategory[]> =>
+      requestJson(
+        "PUT",
+        "/api/expense-subcategories/order",
+        { ids },
+        expenseSubcategoryListResponseSchema,
+      ).then((r) => r.subcategories),
+    remove: (id: number): Promise<void> =>
+      requestJson("DELETE", `/api/expense-subcategories/${id}`, undefined),
   },
 
   /** FR-15: payment methods (formas de pagamento), in display order. */

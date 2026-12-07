@@ -17,7 +17,8 @@ import {
 import { categoryColor } from "@/lib/category-colors";
 
 /**
- * FR-19: the day's expenses ("saídas"): the general expenses (FR-06) and the fixed expenses
+ * FR-19: the day's expenses ("saídas"): the general expenses (FR-06, with their subcategory
+ * when there is one, RN-17) and the fixed expenses
  * paid on that date (FR-12), with the part paid from the till (RN-07) and the total, in the
  * columns of the daily spreadsheet (spec §7.3).
  */
@@ -29,6 +30,7 @@ export function DayReportExpenses({ report }: { report: DayReportResponse }) {
         <TableHeader>
           <TableRow>
             <TableHead>Categoria</TableHead>
+            <TableHead>Subcategoria</TableHead>
             <TableHead>Descrição</TableHead>
             <TableHead>Meio</TableHead>
             <TableHead>Do caixa</TableHead>
@@ -38,7 +40,7 @@ export function DayReportExpenses({ report }: { report: DayReportResponse }) {
         <TableBody>
           {empty ? (
             <TableRow>
-              <TableCell colSpan={5} className="text-muted-foreground">
+              <TableCell colSpan={6} className="text-muted-foreground">
                 Nenhuma saída neste dia.
               </TableCell>
             </TableRow>
@@ -55,6 +57,7 @@ export function DayReportExpenses({ report }: { report: DayReportResponse }) {
                   {expense.expenseCategoryName}
                 </span>
               </TableCell>
+              <TableCell>{expense.expenseSubcategoryName ?? ""}</TableCell>
               <TableCell>{expense.description ?? ""}</TableCell>
               <TableCell>{EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans]}</TableCell>
               <TableCell>{expense.paidFromTill ? "Sim" : "Não"}</TableCell>
@@ -68,6 +71,7 @@ export function DayReportExpenses({ report }: { report: DayReportResponse }) {
               <TableCell>
                 <Badge variant="outline">Despesa fixa</Badge>
               </TableCell>
+              <TableCell />
               <TableCell>{expense.label}</TableCell>
               <TableCell>
                 {expense.paymentMeans ? EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans] : ""}
@@ -81,7 +85,7 @@ export function DayReportExpenses({ report }: { report: DayReportResponse }) {
         </TableBody>
         <tfoot className="border-t bg-muted/30">
           <TableRow>
-            <TableCell colSpan={4} className="text-muted-foreground">
+            <TableCell colSpan={5} className="text-muted-foreground">
               Pago do caixa (dinheiro)
             </TableCell>
             <TableCell className="whitespace-nowrap text-right" data-testid="expenses-from-till">
@@ -89,7 +93,7 @@ export function DayReportExpenses({ report }: { report: DayReportResponse }) {
             </TableCell>
           </TableRow>
           <TableRow className="font-medium">
-            <TableCell colSpan={4}>Total de saídas</TableCell>
+            <TableCell colSpan={5}>Total de saídas</TableCell>
             <TableCell className="whitespace-nowrap text-right" data-testid="expenses-total">
               {formatCents(report.expensesTotalCents)}
             </TableCell>

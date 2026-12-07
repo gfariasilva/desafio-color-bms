@@ -32,8 +32,9 @@ const SUPPLIERS_LABEL = EXPENSE_CATEGORY_GROUP_LABELS.suppliers;
 /**
  * Relatórios › Mês – Despesas gerais (FR-21): the total of each category in the month, by
  * payment date (RN-08), the "Fornecedores de materiais" group with its subtotal, and the
- * total geral. Each category with entries can be expanded to list them (drill-down): Tab to
- * its button, Enter or Space opens and closes it.
+ * total geral. Under a Geral category with subcategories, the subtotal of each one and "Sem
+ * subcategoria" (RN-17: they add up to the category's total). Each category with entries can be
+ * expanded to list them (drill-down): Tab to its button, Enter or Space opens and closes it.
  */
 export function MonthGeneralExpensesReportPage() {
   const month = useReportMonth();
@@ -48,7 +49,7 @@ export function MonthGeneralExpensesReportPage() {
     <>
       <PageHeader
         title="Relatório do mês – Despesas gerais"
-        description="Total de cada categoria pela data de pagamento, com o grupo Fornecedores de materiais e o total geral."
+        description="Total de cada categoria pela data de pagamento, com as subcategorias, o grupo Fornecedores de materiais e o total geral."
       />
       <p className="-mt-3 mb-4">
         <Link to="/relatorios" className="text-primary underline-offset-4 hover:underline">
@@ -138,7 +139,10 @@ function MonthGeneralExpensesTable({ report }: { report: MonthGeneralExpensesRes
   );
 }
 
-/** One category row and, when expanded, the row with its entries (FR-21 drill-down). */
+/**
+ * One category row, its subcategory rows (RN-17) and, when expanded, the row with its entries
+ * (FR-21 drill-down).
+ */
 function CategoryRows({
   category,
   indented,
@@ -195,6 +199,21 @@ function CategoryRows({
           {formatCents(category.totalCents)}
         </TableCell>
       </TableRow>
+      {category.subcategories.map((subcategory) => (
+        <TableRow
+          key={subcategory.expenseSubcategoryId ?? "none"}
+          className="text-muted-foreground hover:bg-transparent"
+        >
+          <TableHead scope="row" className="pl-14 font-normal text-muted-foreground">
+            {subcategory.name}
+            {subcategory.active ? null : <span> (inativa)</span>}
+          </TableHead>
+          <TableCell className="text-right tabular-nums">{subcategory.expenseCount}</TableCell>
+          <TableCell className="whitespace-nowrap text-right tabular-nums">
+            {formatCents(subcategory.totalCents)}
+          </TableCell>
+        </TableRow>
+      ))}
       {expanded ? (
         <TableRow id={entriesId} className="hover:bg-transparent">
           <TableCell colSpan={3} className={cn("bg-muted/20 py-2", indented ? "pl-12" : "pl-8")}>
@@ -202,6 +221,7 @@ function CategoryRows({
               <TableHeader>
                 <TableRow>
                   <TableHead>Data</TableHead>
+                  <TableHead>Subcategoria</TableHead>
                   <TableHead>Descrição</TableHead>
                   <TableHead>Meio</TableHead>
                   <TableHead>Do caixa</TableHead>
@@ -214,6 +234,7 @@ function CategoryRows({
                     <TableCell className="whitespace-nowrap">
                       {formatCivilDate(expense.paymentDate)}
                     </TableCell>
+                    <TableCell>{expense.expenseSubcategoryName ?? ""}</TableCell>
                     <TableCell>{expense.description ?? ""}</TableCell>
                     <TableCell>{EXPENSE_PAYMENT_MEANS_LABELS[expense.paymentMeans]}</TableCell>
                     <TableCell>{expense.paidFromTill ? "Sim" : "Não"}</TableCell>

@@ -18,6 +18,7 @@ import {
   type CreateExpenseInput,
   type Expense,
   type ExpensePaymentMeans,
+  WITHOUT_SUBCATEGORY_LABEL,
 } from "@color-bms/core";
 import { CashWithdrawalsSection } from "@/components/cash-withdrawals/CashWithdrawalsSection";
 import { DayExpensesTable } from "@/components/expenses/DayExpensesTable";
@@ -38,6 +39,8 @@ interface FormState {
   value: string;
   /** The category id as the <select> holds it; "" while none is chosen. */
   categoryId: string;
+  /** RN-17: the optional subcategory id; "" = Sem subcategoria. */
+  subcategoryId: string;
   means: ExpensePaymentMeans | null;
   /** FR-06: only used with Dinheiro. */
   paidFromTill: boolean;
@@ -46,7 +49,15 @@ interface FormState {
 
 /** A fresh form for the next expense: everything cleared except the date (as FR-01). */
 function nextExpense(date: string): FormState {
-  return { date, value: "", categoryId: "", means: null, paidFromTill: true, description: "" };
+  return {
+    date,
+    value: "",
+    categoryId: "",
+    subcategoryId: "",
+    means: null,
+    paidFromTill: true,
+    description: "",
+  };
 }
 
 /** FR-06 (as FR-03): the saved expense loaded into the form, to edit it. */
@@ -55,6 +66,8 @@ function fromExpense(expense: Expense): FormState {
     date: expense.paymentDate,
     value: formatMoneyInput(expense.amountCents),
     categoryId: String(expense.expenseCategoryId),
+    subcategoryId:
+      expense.expenseSubcategoryId === null ? "" : String(expense.expenseSubcategoryId),
     means: expense.paymentMeans,
     paidFromTill: expense.paidFromTill,
     description: expense.description ?? "",
@@ -72,6 +85,7 @@ const MEANS_OPTIONS = EXPENSE_PAYMENT_MEANS.map((means, index) => ({
  * the day's sangrias (FR-07, `CashWithdrawalsSection`), which use the same date.
  *
  * Keyboard (NFR-05): focus starts on Valor; Tab → Categoria (type the first letters) →
+ * [Tab → Subcategoria, only when the category has active ones (FR-06, RN-17)] →
  * Tab → Meio de pagamento (digit 1–5) → Enter saves. "Pago com dinheiro do caixa" is enabled
  * (and checked by default) only for Dinheiro. After saving, the form is cleared except for
  * the date, and focus returns to Valor.
@@ -90,6 +104,10 @@ export function ExpensesPage() {
   const categories = useQuery({
     queryKey: QUERY_KEYS.expense,
     queryFn: api.expenseCategories.list,
+  });
+  const subcategories = useQuery({
+    queryKey: QUERY_KEYS.expense_subcategory,
+    queryFn: api.expenseSubcategories.list,
   });
 
   const [form, setForm] = useState<FormState>(() => nextExpense(""));
@@ -127,6 +145,13 @@ export function ExpensesPage() {
   // While editing, the expense may keep a category deactivated since (as FR-03).
   const categoryList = (categories.data ?? []).filter(
     (category) => category.active || category.id === editing?.expenseCategoryId,
+  );
+  // FR-06 / RN-17: the active subcategories of the chosen category (while editing, also the
+  // expense's own, even if deactivated since). None: the field is not shown.
+  const subcategoryList = (subcategories.data ?? []).filter(
+    (subcategory) =>
+      String(subcategory.expenseCategoryId) === form.categoryId &&
+      (subcategory.active || subcategory.id === editing?.expenseSubcategoryId),
   );
   const isCash = form.means === "cash";
 
@@ -252,6 +277,8 @@ export function ExpensesPage() {
       paymentDate: form.date,
       amountCents,
       expenseCategoryId: form.categoryId ? Number(form.categoryId) : undefined,
+      expenseSubcategoryId:
+        form.subcategoryId && subcategoryList.length > 0 ? Number(form.subcategoryId) : null,
       paymentMeans: form.means ?? undefined,
       paidFromTill: isCash ? form.paidFromTill : false,
       description: form.description,
@@ -275,7 +302,7 @@ export function ExpensesPage() {
     <>
       <PageHeader
         title="Despesas e sangrias"
-        description="Saídas diárias: valor → categoria → meio de pagamento → Enter. Sangrias abaixo."
+        description="Saídas diárias: valor → categoria (→ subcategoria) → meio de pagamento → Enter. Sangrias abaixo."
       />
 
       <Card className="mb-4">
@@ -322,7 +349,15 @@ export function ExpensesPage() {
                 <NativeSelect
                   id="expense-category"
                   value={form.categoryId}
-                  onChange={(event) => set("categoryId", event.target.value)}
+                  onChange={(event) => {
+                    const categoryId = event.target.value;
+                    // FR-06: a new category clears the subcategory (it is always of the category).
+                    setForm((current) =>
+                      current.categoryId === categoryId
+                        ? current
+                        : { ...current, categoryId, subcategoryId: "" },
+                    );
+                  }}
                 >
                   <option value="">Escolha…</option>
                   {EXPENSE_CATEGORY_GROUPS.map((group) => {
@@ -339,6 +374,23 @@ export function ExpensesPage() {
                   })}
                 </NativeSelect>
               </div>
+              {subcategoryList.length > 0 ? (
+                <div className="w-56 space-y-1.5">
+                  <Label htmlFor="expense-subcategory">Subcategoria</Label>
+                  <NativeSelect
+                    id="expense-subcategory"
+                    value={form.subcategoryId}
+                    onChange={(event) => set("subcategoryId", event.target.value)}
+                  >
+                    <option value="">{WITHOUT_SUBCATEGORY_LABEL}</option>
+                    {subcategoryList.map((subcategory) => (
+                      <option key={subcategory.id} value={subcategory.id}>
+                        {subcategory.name}
+                      </option>
+                    ))}
+                  </NativeSelect>
+                </div>
+              ) : null}
             </div>
 
             <ChoiceGroup

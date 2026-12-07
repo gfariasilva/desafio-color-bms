@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ExpenseCategory, SaleCategory } from "../catalog/categories";
+import type { ExpenseSubcategory } from "../catalog/expense-subcategories";
 import type { Expense } from "../expenses/expenses";
 import type { FixedExpense } from "../fixed-expenses/fixed-expenses";
 import type { PaymentMethod } from "../payments/payment-methods";
@@ -59,6 +60,11 @@ const expenseCategories: ExpenseCategory[] = [
   { id: 9, name: "Kalunga", order: 9, active: true, group: "suppliers" },
 ];
 
+// RN-17: Alimentação has the subcategory "Lanches"; Acessórios and Kalunga have none.
+const expenseSubcategories: ExpenseSubcategory[] = [
+  { id: 21, expenseCategoryId: 1, name: "Lanches", order: 1, active: true },
+];
+
 let nextId = 1;
 function generalExpense(
   categoryId: number,
@@ -77,6 +83,8 @@ function generalExpense(
     expenseCategoryId: categoryId,
     expenseCategoryName: category.name,
     expenseCategoryOrder: category.order,
+    expenseSubcategoryId: null,
+    expenseSubcategoryName: null,
     description: null,
     amountCents,
     paymentMeans: "pix",
@@ -87,6 +95,8 @@ function generalExpense(
 
 const generalExpenses: Expense[] = [
   generalExpense(1, "2026-11-01", 1850, {
+    expenseSubcategoryId: 21,
+    expenseSubcategoryName: "Lanches",
     description: "Lanche",
     paymentMeans: "cash",
     paidFromTill: true,
@@ -166,6 +176,7 @@ function makeInput(
   const monthGeneral = buildMonthGeneralExpenses({
     yearMonth: MONTH,
     categories: expenseCategories,
+    subcategories: expenseSubcategories,
     expenses: generalExpenses,
   });
   const monthFixed = buildMonthFixedExpensesReport({ yearMonth: MONTH, expenses: fixedExpenses });
@@ -331,6 +342,8 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
     expect(totals.map((r) => [textOf(r.cells[0]), ...centsOf(r)])).toEqual([
       ["Categoria"],
       ["Alimentação", 1850],
+      [null, 1850],
+      [null, 0],
       ["Acessórios", 0],
       ["Subtotal Geral", 1850],
       ["Fornecedores de materiais"],
@@ -342,12 +355,45 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
     expect(row(despesas, "Fornecedores de materiais").style).toBe("section");
   });
 
+  it("FR-21 / RN-17: subcategory subtotals in columns C–D under their category, then Sem subcategoria", () => {
+    const despesas = sheet("Despesas gerais");
+    const totals = block(despesas, "Totais por categoria (data de pagamento)");
+    expect(totals[0]!.cells.map(textOf)).toEqual([
+      "Categoria",
+      "Total",
+      "Subcategoria",
+      "Subtotal",
+    ]);
+    const food = totals.findIndex((r) => textOf(r.cells[0]) === "Alimentação");
+    expect(totals.slice(food + 1, food + 3)).toEqual([
+      {
+        style: "normal",
+        cells: [null, null, { kind: "text", value: "Lanches" }, { kind: "cents", value: 1850 }],
+      },
+      {
+        style: "normal",
+        cells: [
+          null,
+          null,
+          { kind: "text", value: "Sem subcategoria" },
+          { kind: "cents", value: 0 },
+        ],
+      },
+    ]);
+    // Column B only holds category totals, so a manual sum never counts twice (§7.3).
+    const columnB = totals.flatMap((r) =>
+      r.style === "normal" && r.cells[1]?.kind === "cents" ? [r.cells[1].value] : [],
+    );
+    expect(columnB.reduce((sum, value) => sum + value, 0)).toBe(31850);
+  });
+
   it("FR-21: every entry of the month, with date, category, description, means, till and amount", () => {
     const despesas = sheet("Despesas gerais");
     const entries = block(despesas, "Lançamentos");
     expect(entries[0]!.cells.map(textOf)).toEqual([
       "Data",
       "Categoria",
+      "Subcategoria",
       "Descrição",
       "Meio",
       "Do caixa?",
@@ -359,6 +405,7 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
         cells: [
           { kind: "date", value: "2026-11-01" },
           { kind: "text", value: "Alimentação" },
+          { kind: "text", value: "Lanches" },
           { kind: "text", value: "Lanche" },
           { kind: "text", value: "Dinheiro" },
           { kind: "text", value: "Sim" },
@@ -370,6 +417,7 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
         cells: [
           { kind: "date", value: "2026-11-03" },
           { kind: "text", value: "Kalunga" },
+          { kind: "text", value: "" },
           { kind: "text", value: "Papel A4" },
           { kind: "text", value: "PIX" },
           { kind: "text", value: "Não" },
@@ -384,6 +432,7 @@ describe("FR-29 / FR-21: the Despesas gerais sheet (RN-08)", () => {
     const none = buildMonthGeneralExpenses({
       yearMonth: MONTH,
       categories: expenseCategories,
+      subcategories: expenseSubcategories,
       expenses: [],
     });
     const despesas = sheet("Despesas gerais", { ...input, generalExpenses: none });
