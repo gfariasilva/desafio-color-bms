@@ -38,6 +38,7 @@ export const EXPENSE_SUBCATEGORY_TEXTS = {
   categoryHasSubcategories:
     "Esta categoria tem subcategorias e não pode passar para o grupo Fornecedores de materiais.",
   notOfCategory: "Escolha uma subcategoria ativa da categoria escolhida.",
+  reservedName: `"${WITHOUT_SUBCATEGORY_LABEL}" é o nome da linha das despesas sem subcategoria. Escolha outro nome.`,
 } as const;
 
 /**
@@ -60,6 +61,16 @@ export function findSubcategoryWithSameName<
       categoryNameKey(subcategory.name) === key,
   );
 }
+
+/**
+ * FR-21: a subcategory name. "Sem subcategoria" (in any case or accent) is refused: it is the
+ * report's line for the expenses without one, and two lines with that name could not be told
+ * apart.
+ */
+const subcategoryNameSchema = categoryNameSchema.refine(
+  (name) => categoryNameKey(name) !== categoryNameKey(WITHOUT_SUBCATEGORY_LABEL),
+  EXPENSE_SUBCATEGORY_TEXTS.reservedName,
+);
 
 export const expenseSubcategorySchema = z.object({
   id: z.number().int().positive(),
@@ -85,7 +96,7 @@ export const createExpenseSubcategoryInputSchema = z.object(
       .number({ message: "Escolha a categoria." })
       .int("Escolha a categoria.")
       .positive("Escolha a categoria."),
-    name: categoryNameSchema,
+    name: subcategoryNameSchema,
   },
   INVALID_BODY,
 );
@@ -96,7 +107,7 @@ export type CreateExpenseSubcategoryInput = z.infer<typeof createExpenseSubcateg
  * category field: a subcategory never changes category (RN-17), so `.strict()` refuses one.
  */
 export const updateExpenseSubcategoryInputSchema = z
-  .object({ name: categoryNameSchema.optional(), active: activeSchema.optional() }, INVALID_BODY)
+  .object({ name: subcategoryNameSchema.optional(), active: activeSchema.optional() }, INVALID_BODY)
   .strict("Uma subcategoria não muda de categoria.")
   .refine(somethingToChange.check, somethingToChange.message);
 export type UpdateExpenseSubcategoryInput = z.infer<typeof updateExpenseSubcategoryInputSchema>;

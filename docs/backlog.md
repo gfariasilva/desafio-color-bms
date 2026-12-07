@@ -2274,6 +2274,7 @@ Mostra o total de cada categoria no mês (por data de pagamento), com os fornece
   - The Subcategoria column was added to the Despesas day list, the day report and the FR-21 drill-down. FR-21 shows the subcategory rows indented under their category.
   - Cadastros › Categorias de despesa: Geral rows get a "Subcategorias" button (`ListTree`, `aria-expanded`) and a muted "· n subcategorias". The button opens a nested `CatalogListManager kind="expense_subcategory"`, which keeps the same keyboard flow and the same delete → Desativar offer.
 - **E2E:** `e2e/tests/expense-subcategories.spec.ts`.
+- **Code review:** deleting a never-used expense category also deletes its subcategories, each audited (they cannot be used: an expense's subcategory is always of its category). Before this, the seeded Limpeza made deleting an unused "Despesas gerais (loja)" fail with a 500. "Sem subcategoria" is reserved as a subcategory name. The expense form sends the subcategory from the form state alone, so an edit made while the list is loading keeps it.
 - **For #32:** the Fornecedores block of FR-21 and of the monthly sheet is still flat. Supplier categories go there, reusing the same "lines under a category" pattern.
 - **For #34:** the monthly files of past months gain the new columns only when they are rewritten (the #33/#34 requeue).
 

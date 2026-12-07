@@ -277,8 +277,9 @@ export function ExpensesPage() {
       paymentDate: form.date,
       amountCents,
       expenseCategoryId: form.categoryId ? Number(form.categoryId) : undefined,
-      expenseSubcategoryId:
-        form.subcategoryId && subcategoryList.length > 0 ? Number(form.subcategoryId) : null,
+      // From the form alone: while the subcategories are loading (or failed), an edit still
+      // keeps the expense's own; a category change has already cleared it.
+      expenseSubcategoryId: form.subcategoryId ? Number(form.subcategoryId) : null,
       paymentMeans: form.means ?? undefined,
       paidFromTill: isCash ? form.paidFromTill : false,
       description: form.description,

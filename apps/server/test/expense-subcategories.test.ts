@@ -250,4 +250,23 @@ describe("FR-38: a Geral category with subcategories", () => {
     });
     expect(moved.statusCode, moved.body).toBe(200);
   });
+
+  it("FR-14: deleting a never-used Geral category also deletes its subcategories, each audited", async () => {
+    const created = await create("Despesas moto", "Pneus");
+    const sub = await limpeza();
+    const store = await expenseCategoryId(ctx, STORE);
+    const response = await ctx.app.inject({
+      method: "DELETE",
+      url: `/api/expense-categories/${store}`,
+    });
+    expect(response.statusCode, response.body).toBe(204);
+    // Limpeza is gone; Pneus stays, and the order is closed up again (1..n).
+    expect(await list()).toEqual([{ ...created, order: 1 }]);
+    const [entry] = await audit();
+    expect(entry).toMatchObject({
+      entityId: String(sub.id),
+      action: "delete",
+      before: { expenseCategory: STORE, name: "Limpeza" },
+    });
+  });
 });

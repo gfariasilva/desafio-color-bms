@@ -237,6 +237,24 @@ export function reorderExpenseSubcategories(
   return listExpenseSubcategories(db);
 }
 
+/**
+ * Deletes one subcategory and audits it, keeping the order 1..n so the next reorder audits
+ * only what the owner moved (as FR-14). The caller has checked that no expense uses it.
+ */
+function removeSubcategory(tx: Tx, row: Row, now: Date): void {
+  const before = auditSnapshot(tx, row);
+  tx.delete(expenseSubcategories).where(eq(expenseSubcategories.id, row.id)).run();
+  tx.update(expenseSubcategories)
+    .set({ sortOrder: sql`${expenseSubcategories.sortOrder} - 1` })
+    .where(gt(expenseSubcategories.sortOrder, row.sortOrder))
+    .run();
+  recordAudit(
+    tx,
+    { entity: "expense_subcategory", entityId: row.id, action: "delete", before },
+    now,
+  );
+}
+
 /** FR-38: deletes a subcategory no expense ever used; otherwise blocks and suggests deactivating. */
 export function deleteExpenseSubcategory(db: AppDatabase, id: number, now: Date): void {
   db.transaction((tx) => {
@@ -249,13 +267,26 @@ export function deleteExpenseSubcategory(db: AppDatabase, id: number, now: Date)
     if (!canDeleteCategory(used?.value ?? 0)) {
       throw new BusinessError(409, EXPENSE_SUBCATEGORY_TEXTS.inUse, CATEGORY_IN_USE_CODE);
     }
-    const before = auditSnapshot(tx, current);
-    tx.delete(expenseSubcategories).where(eq(expenseSubcategories.id, id)).run();
-    // Keep the order 1..n, so the next reorder audits only what the owner moved (as FR-14).
-    tx.update(expenseSubcategories)
-      .set({ sortOrder: sql`${expenseSubcategories.sortOrder} - 1` })
-      .where(gt(expenseSubcategories.sortOrder, current.sortOrder))
-      .run();
-    recordAudit(tx, { entity: "expense_subcategory", entityId: id, action: "delete", before }, now);
+    removeSubcategory(tx, current, now);
   });
+}
+
+/**
+ * FR-14 / FR-38: when a never-used category is deleted, its subcategories go with it, each
+ * with its own audit row, in the caller's transaction. They are never used either: an
+ * expense's subcategory is always of the expense's category (RN-17), and the category has
+ * no expense.
+ */
+export function deleteSubcategoriesOfCategory(tx: Tx, expenseCategoryId: number, now: Date): void {
+  // Re-read after each delete: closing the order gap renumbers the rows that follow.
+  for (;;) {
+    const next = tx
+      .select()
+      .from(expenseSubcategories)
+      .where(eq(expenseSubcategories.expenseCategoryId, expenseCategoryId))
+      .orderBy(asc(expenseSubcategories.sortOrder))
+      .get();
+    if (!next) return;
+    removeSubcategory(tx, next, now);
+  }
 }

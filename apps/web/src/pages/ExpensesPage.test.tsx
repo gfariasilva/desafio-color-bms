@@ -58,6 +58,7 @@ function expense(overrides: Partial<Expense>): Expense {
 }
 
 let expenses: Expense[];
+let subcategoriesFail: boolean;
 let dayLock: string | null;
 let postResponse: () => Response;
 const posts: unknown[] = [];
@@ -73,6 +74,7 @@ beforeEach(() => {
   deletes.length = 0;
   expenses = [];
   dayLock = null;
+  subcategoriesFail = false;
   postResponse = () => json(expense({ id: 99 }), 201);
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (input, init) => {
@@ -111,7 +113,9 @@ beforeEach(() => {
     }
     if (url.startsWith("/api/today")) return json({ date: TODAY });
     if (url.startsWith("/api/expense-categories")) return json({ categories });
-    if (url.startsWith("/api/expense-subcategories")) return json({ subcategories });
+    if (url.startsWith("/api/expense-subcategories")) {
+      return subcategoriesFail ? json({ error: "falhou" }, 500) : json({ subcategories });
+    }
     return json({ error: "not found" }, 404);
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -340,6 +344,25 @@ describe("Despesas (FR-06)", () => {
     const field = await screen.findByLabelText("Subcategoria");
     expect(field).toHaveValue("32");
     expect(within(field).getByRole("option", { name: "Velha" })).toBeInTheDocument();
+  });
+
+  it("FR-06: an edit keeps the subcategory even when the subcategory list did not load", async () => {
+    subcategoriesFail = true;
+    expenses = [
+      expense({
+        id: 1,
+        expenseCategoryId: 8,
+        expenseCategoryName: "Alimentação",
+        expenseSubcategoryId: 31,
+        expenseSubcategoryName: "Lanches",
+      }),
+    ];
+    await openPage();
+    fireEvent.click(await screen.findByRole("button", { name: /Editar despesa/ }));
+    fireEvent.change(value(), { target: { value: "50" } });
+    submit();
+    await screen.findByText("Despesa alterada.");
+    expect(patches[0]?.body).toMatchObject({ expenseCategoryId: 8, expenseSubcategoryId: 31 });
   });
 
   it("FR-19: the day's list has the Subcategoria column", async () => {

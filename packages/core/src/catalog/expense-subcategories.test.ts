@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createExpenseSubcategoryInputSchema,
+  EXPENSE_SUBCATEGORY_TEXTS,
   findSubcategoryWithSameName,
   updateExpenseSubcategoryInputSchema,
 } from "./expense-subcategories";
@@ -42,5 +43,17 @@ describe("expense subcategories (FR-38, RN-17)", () => {
     expect(updateExpenseSubcategoryInputSchema.parse({ active: false })).toEqual({
       active: false,
     });
+  });
+
+  it('FR-21: "Sem subcategoria" is reserved for the report line, in any case or accent', () => {
+    for (const name of ["Sem subcategoria", "  SEM SUBCATEGÓRIA "]) {
+      const created = createExpenseSubcategoryInputSchema.safeParse({ expenseCategoryId: 4, name });
+      expect(created.error?.issues[0]?.message).toBe(EXPENSE_SUBCATEGORY_TEXTS.reservedName);
+      const renamed = updateExpenseSubcategoryInputSchema.safeParse({ name });
+      expect(renamed.error?.issues[0]?.message).toBe(EXPENSE_SUBCATEGORY_TEXTS.reservedName);
+    }
+    expect(
+      createExpenseSubcategoryInputSchema.parse({ expenseCategoryId: 4, name: "Sem nota" }).name,
+    ).toBe("Sem nota");
   });
 });
