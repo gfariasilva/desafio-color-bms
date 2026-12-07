@@ -7,6 +7,7 @@ For the developer, done **with the owner** at the shop. Tick each step and write
 - the owner's one-page guide (print it): [`guia-rapido.md`](guia-rapido.md);
 - daily comparison during the parallel period (print it): [`conferencia.md`](conferencia.md);
 - CS-1 to CS-5, weekly visits and the exit decision: [`resultado-piloto.md`](resultado-piloto.md).
+- the upgrade to 0.7.0 (CR-001, after the go-live): [`atualizacao-0.7.md`](atualizacao-0.7.md), with the owner's release notes [`novidades-0.7.md`](novidades-0.7.md).
 
 ## Timeline
 

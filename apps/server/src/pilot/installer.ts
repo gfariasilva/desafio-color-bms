@@ -6,7 +6,7 @@ import path from "node:path";
  * (`installer/color-bms.iss`), compiled by Inno Setup's `ISCC.exe` on Windows.
  */
 
-/** `ColorBMS-Setup-0.6.0.exe`: also the `OutputBaseFilename` in the .iss. */
+/** `ColorBMS-Setup-0.7.0.exe`: also the `OutputBaseFilename` in the .iss. */
 export function installerFileName(version: string): string {
   return `ColorBMS-Setup-${version}.exe`;
 }
